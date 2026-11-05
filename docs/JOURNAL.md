@@ -598,3 +598,58 @@ stack complet.
 sur la même période que la météo.
 
 ------------------------------------------------------------------------------
+## 2026-11-05
+
+**Objectif du jour** : étape 7, ingestion d'éCO2mix régional en Bronze.
+
+**Fait** :
+- **Script `eco2mix.py`** : téléchargement de l'export complet, contrôle, puis
+  écriture dans `bronze.eco2mix_regional`, partitionnée par mois sur `date_heure`.
+- **Chargement validé dans ClickHouse** : 2 874 816 lignes, 12 régions et 165
+  partitions, de fin décembre 2012 à fin août 2026 (UTC). Après deux relances, le
+  nombre de lignes reste le même.
+- **Contrôles avant écriture** : nombre minimal de lignes, liste des 12 régions et
+  même nombre de lignes pour chaque région.
+- **21 tests Python ajoutés**, soit 100 au total : téléchargement interrompu,
+  fichier tronqué, région manquante ou incomplète, partitionnement et écriture.
+
+**Décisions prises** :
+- **Tout l'historique en Bronze** : les indicateurs porteront ensuite sur la période
+  commune avec la météo, de janvier 2024 à août 2026. Septembre et octobre 2026 ne
+  sont pas encore dans l'export et restent de côté.
+- **Remplacement complet à chaque chargement** : la source peut corriger le passé.
+  Le coût reste faible, environ 75 Mo par chargement.
+- **Pas d'archive des fichiers bruts avec boto3** : les snapshots Iceberg conservent
+  les versions précédentes, ce qui évite de maintenir un second stockage.
+- **Pas de schéma écrit à la main** : le Parquet contient déjà ses colonnes et leurs
+  types. Les données restent brutes, seule `date_extraction` est ajoutée.
+
+**Difficultés rencontrées** :
+- **Changements d'heure dans éCO2mix, vérifiés sur tout l'historique** : la
+  vérification annoncée à l'étape 3 confirme les 336 doublons de mars (12 régions,
+  14 printemps, 2 demi-heures) et les 156 trous d'1 h 30 en octobre (12 régions,
+  13 automnes). En revanche, les doublons ne sont pas toujours identiques : la
+  consommation diffère dans 121 cas sur 336, avec jusqu'à 648 MW d'écart. La ligne
+  de 02:30, une heure locale qui n'existe pas, recopie le plus souvent celle de
+  01:30. J'en déduis qu'il faut garder en Silver la ligne dont l'heure locale est
+  la plus tardive : un `DISTINCT` ne suffit pas.
+- **Téléchargement lent et sans reprise** : environ 8 minutes pour 93 Mo. Un premier
+  essai avec un délai global s'est arrêté à 74 Mo, et le serveur refuse de reprendre
+  un téléchargement commencé. Le délai porte donc sur chaque attente de données, et
+  le fichier n'est mis en place qu'une fois complet.
+
+**Limites** :
+- **Valeurs à traiter en Silver** : `eolien` est en texte, avec 120 valeurs `-`, et
+  `column_30` est entièrement vide. La consommation manque sur 24 lignes, à minuit
+  les 1er janvier 2013 et 2026.
+- **Les trous d'octobre restent des trous** : ces demi-heures n'existent pas dans la
+  source.
+- **Ingestion lancée à la main** : elle n'est pas encore dans le flow Prefect.
+
+**Références** :
+- [éCO2mix régional, consolidé et définitif (ODRE)](https://odre.opendatasoft.com/explore/dataset/eco2mix-regional-cons-def/)
+
+**Prochaine étape** : modèle Silver d'éCO2mix : dédoublonnage, conversion d'`eolien`
+et tests d'unicité et de continuité.
+
+------------------------------------------------------------------------------
