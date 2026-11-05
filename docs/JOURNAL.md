@@ -698,3 +698,52 @@ et tests d'unicité et de continuité.
 **Prochaine étape** : registre national des installations, en Bronze.
 
 ------------------------------------------------------------------------------
+## 2026-11-05 (fin de journée)
+
+**Objectif du jour** : ingestion du registre national des installations en Bronze.
+
+**Fait** :
+- **Script `registre.py`** : téléchargement, contrôle, puis écriture dans
+  `bronze.registre`. Chargé : 141 589 lignes et 21 régions, Corse et outre-mer compris.
+- **Module `odre.py`** : le téléchargement et la lecture des exports sont communs à
+  éCO2mix et au registre. `creer_session` y est aussi déplacée. L'ingestion d'éCO2mix
+  a été relancée après ce déplacement : le nombre de lignes reste le même.
+- **Tests réorganisés** : 107 tests Python, avec `test_odre.py` et `test_registre.py`.
+
+**Décisions prises** :
+- **Dernière version du registre plutôt que celle du 31/12/2025** : le parc est arrêté
+  au 31/08/2026, comme la fin de la période commune. L'adresse reste la même, mais le
+  contenu change à chaque mise à jour : les snapshots Iceberg gardent chaque version.
+- **Pas de partitionnement** : la table décrit l'état du parc à une date et reste de
+  petite taille.
+- **Contrôles adaptés au registre** : nombre minimal de lignes et présence des 12
+  régions. Le nombre de lignes par région varie normalement, et le registre contient
+  d'autres régions que celles du projet.
+
+**Constats à traiter en Silver et en Gold** :
+- **Lignes à exclure des pondérations** en métropole : 25 installations déraccordées
+  (152 MW), 31 sans puissance et 33 sans département (29 MW). `puismaxinstallee` est
+  en kW.
+- **Parc figé** : les installations de moins de 36 kW sont regroupées par commune, avec
+  une seule date, et représentent 1,26 million d'installations solaires. Reconstituer le
+  parc mois par mois serait peu fiable : je prévois des poids fixes, ce qui reste une
+  limite pour 2024.
+- **Hydraulique en Bretagne** : la production atteint 258 MW pour 34 MW de parc
+  hydraulique, alors que la filière « Energies Marines » compte 243 MW. J'en déduis
+  qu'éCO2mix y inclut l'usine marémotrice de la Rance : relier cette production aux
+  précipitations n'aurait pas de sens dans cette région.
+- **Solaire en Grand Est** : 3 824 MW le 30/06/2025, pour un parc de 2 980 MW un an plus
+  tard, alors que 99,9 % des valeurs de 2025 restent sous 2 148 MW. C'est très
+  probablement une erreur de la source, dans la période commune.
+
+**Limites** :
+- **Les valeurs existantes peuvent changer d'une version à l'autre** : les bioénergies
+  passent de 3,2 à 2,6 GW en métropole entre les deux versions comparées.
+- **Ingestion lancée à la main** : pas encore dans le flow Prefect, comme pour éCO2mix.
+
+**Références** :
+- [Registre national des installations, dernière version (ODRE)](https://odre.opendatasoft.com/explore/dataset/registre-national-installation-production-stockage-electricite-agrege/)
+
+**Prochaine étape** : modèle Silver du registre, puis météo régionale pondérée.
+
+------------------------------------------------------------------------------
