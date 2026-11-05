@@ -56,3 +56,86 @@ models:
         description: Date à laquelle la ligne a été récupérée depuis l'API.
         data_tests:
           - not_null
+  - name: silver_eco2mix
+    description: >
+      Consommation et production d'électricité par région, au pas de 30 minutes, en UTC,
+      issues de bronze.eco2mix_regional. Une ligne par région et par instant : les doublons
+      du changement d'heure de mars sont retirés, en gardant l'heure locale la plus tardive.
+    columns:
+      - name: code_region
+        description: Code INSEE de la région.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: source('bronze', 'ref_departements')
+                field: code_region
+      - name: nom_region
+        description: Nom de la région.
+        data_tests:
+          - not_null
+      - name: horodatage
+        description: Début de la demi-heure de la mesure, en UTC.
+        data_tests:
+          - not_null
+      - name: nature
+        description: Statut des données, définitives ou consolidées.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['Données définitives', 'Données consolidées']
+      - name: consommation
+        description: Consommation, en MW. Vide si la source ne la renseigne pas ou indique 0.
+      - name: thermique
+        description: Production thermique fossile, en MW.
+      - name: nucleaire
+        description: Production nucléaire, en MW.
+      - name: eolien
+        description: Production éolienne, en MW. Vide si la source indique - ou ND.
+      - name: solaire
+        description: Production solaire, en MW.
+      - name: hydraulique
+        description: Production hydraulique, en MW.
+      - name: pompage
+        description: Consommation des stations de pompage, en MW, négative ou nulle.
+      - name: bioenergies
+        description: Production des bioénergies, en MW.
+      - name: ech_physiques
+        description: Solde des échanges physiques de la région, en MW.
+      - name: stockage_batterie
+        description: Stockage par batteries, en MW, renseigné depuis 2021.
+      - name: destockage_batterie
+        description: Déstockage par batteries, en MW, renseigné depuis 2021.
+      - name: eolien_terrestre
+        description: Production éolienne terrestre, en MW, renseignée depuis 2021.
+      - name: eolien_offshore
+        description: Production éolienne en mer, en MW, renseignée depuis 2021.
+      - name: tco_thermique
+        description: Taux de couverture de la consommation par le thermique, en %, renseigné depuis 2020.
+      - name: tch_thermique
+        description: Taux de charge du thermique, en %, renseigné depuis 2020.
+      - name: tco_nucleaire
+        description: Taux de couverture de la consommation par le nucléaire, en %, renseigné depuis 2020.
+      - name: tch_nucleaire
+        description: Taux de charge du nucléaire, en %, renseigné depuis 2020.
+      - name: tco_eolien
+        description: Taux de couverture de la consommation par l'éolien, en %, renseigné depuis 2020.
+      - name: tch_eolien
+        description: Taux de charge de l'éolien, en %, renseigné depuis 2020.
+      - name: tco_solaire
+        description: Taux de couverture de la consommation par le solaire, en %, renseigné depuis 2020.
+      - name: tch_solaire
+        description: Taux de charge du solaire, en %, renseigné depuis 2020.
+      - name: tco_hydraulique
+        description: Taux de couverture de la consommation par l'hydraulique, en %, renseigné depuis 2020.
+      - name: tch_hydraulique
+        description: Taux de charge de l'hydraulique, en %, renseigné depuis 2020.
+      - name: tco_bioenergies
+        description: Taux de couverture de la consommation par les bioénergies, en %, renseigné depuis 2020.
+      - name: tch_bioenergies
+        description: Taux de charge des bioénergies, en %, renseigné depuis 2020.
+      - name: date_extraction
+        description: Date à laquelle l'export a été lu.
+        data_tests:
+          - not_null
