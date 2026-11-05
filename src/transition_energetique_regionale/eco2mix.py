@@ -2,53 +2,14 @@ from pathlib import Path
 
 from pyiceberg.transforms import MonthTransform
 from transition_energetique_regionale.catalogue import charger_catalogue
-from transition_energetique_regionale.open_meteo import creer_session
 from transition_energetique_regionale.departements import CODES_REGIONS
-import pyarrow.parquet as pq
-from datetime import date
+from transition_energetique_regionale.odre import telecharger_export, lire_export
+
 import pyarrow as pa
 from dotenv import load_dotenv
 
 URL_EXPORT = "https://odre.opendatasoft.com/api/explore/v2.1/catalog/datasets/eco2mix-regional-cons-def/exports/parquet"
 NB_LIGNES_MIN = 2_800_000
-
-
-def telecharger_export(chemin: str | Path) -> None:
-    """Télécharge l'export éCO2mix, sans écraser le fichier existant en cas de coupure.
-
-    Args:
-        chemin (str | Path): Le chemin du fichier Parquet à écrire.
-    """
-    chemin = Path(chemin)
-    chemin.parent.mkdir(parents=True, exist_ok=True)
-
-    # téléchargement en flux pour éviter de charger tout le fichier en mémoire
-    temporaire = chemin.with_suffix(".tmp")
-
-    session = creer_session()
-    with session.get(URL_EXPORT, stream=True, timeout=(30, 120)) as reponse:
-        reponse.raise_for_status()
-        with open(temporaire, "wb") as fichier:
-            for bloc in reponse.iter_content(chunk_size=1024 * 1024):
-                fichier.write(bloc)
-    temporaire.replace(chemin)
-
-
-def lire_export(chemin: str | Path) -> pa.Table:
-    """Lit l'export sans modifier ses données, et ajoute la date d'extraction.
-
-    Args:
-        chemin (str | Path): Le chemin du fichier Parquet.
-
-    Returns:
-        pa.Table: Les données brutes, avec la colonne date_extraction.
-    """
-    donnees = pq.read_table(chemin)
-    donnees = donnees.append_column(
-        "date_extraction",
-        pa.repeat(pa.scalar(date.today(), pa.date32()), donnees.num_rows),
-    )
-    return donnees
 
 
 def controler_export(donnees: pa.Table) -> None:
@@ -101,7 +62,7 @@ if __name__ == "__main__":
     load_dotenv()
 
     chemin = Path("data/eco2mix-regional-cons-def.parquet")
-    telecharger_export(chemin)
+    telecharger_export(URL_EXPORT, chemin)
     donnees = lire_export(chemin)
     controler_export(donnees)
     ecrire_table(donnees)
