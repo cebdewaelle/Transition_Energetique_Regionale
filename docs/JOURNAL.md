@@ -639,8 +639,8 @@ sur la même période que la météo.
   le fichier n'est mis en place qu'une fois complet.
 
 **Limites** :
-- **Valeurs à traiter en Silver** : `eolien` est en texte, avec 120 valeurs `-`, et
-  `column_30` est entièrement vide. La consommation manque sur 24 lignes, à minuit
+- **Valeurs à traiter en Silver** : `eolien` est en texte, avec 108 valeurs `-` et
+  12 `ND`, et `column_30` est entièrement vide. La consommation manque sur 24 lignes, à minuit
   les 1er janvier 2013 et 2026.
 - **Les trous d'octobre restent des trous** : ces demi-heures n'existent pas dans la
   source.
@@ -651,5 +651,50 @@ sur la même période que la météo.
 
 **Prochaine étape** : modèle Silver d'éCO2mix : dédoublonnage, conversion d'`eolien`
 et tests d'unicité et de continuité.
+
+------------------------------------------------------------------------------
+## 2026-11-05 (suite)
+
+**Objectif du jour** : modèle Silver d'éCO2mix.
+
+**Fait** :
+- **Modèle `silver.silver_eco2mix`** : 2 874 480 lignes, soit celles de Bronze moins
+  les 336 doublons, avec une ligne par région et par instant.
+- **Colonnes harmonisées** : `code_region` et `horodatage`, comme dans les autres
+  tables, pour simplifier les jointures. `date` et `heure` sont retirées, car elles
+  sont trompeuses aux changements d'heure, ainsi que `column_30`, qui est vide.
+- **`eolien` converti en nombre** : les valeurs `-` et `ND` deviennent vides.
+- **16 tests dbt ajoutés**, soit 38 au total : unicité, règle de dédoublonnage,
+  continuité, complétude par mois, valeurs vides et plages de valeurs. J'ai vérifié
+  leur logique sur des cas anormaux : une ligne retirée crée bien un écart, et garder
+  la mauvaise ligne d'un doublon donne les 121 différences attendues.
+
+**Décisions prises** :
+- **`LIMIT 1 BY` pour dédoublonner** : il garde la ligne entière d'un coup, sans
+  répéter un `argMax` pour chaque colonne.
+- **Consommation à 0 passée à vide** : une seule ligne est concernée, en Île-de-France
+  le 23 août 2026, alors que les autres filières ont des valeurs normales. Elle aurait
+  provoqué une division par zéro dans le taux de couverture.
+- **Trous d'octobre conservés** : le test de continuité admet uniquement ceux du
+  dernier dimanche du mois.
+
+**Difficultés rencontrées** :
+- **Trop de partitions** : avec 165 mois d'historique, ClickHouse refuse l'insertion
+  (`Too many partitions for single INSERT block`, limite de 100). Silver est donc
+  partitionné par année, soit 15 partitions, alors que Bronze reste partitionné par mois.
+
+**Limites** :
+- **Valeurs conservées** : la production négative (solaire, éolien et hydraulique,
+  uniquement avant 2024) et un pic de bioénergies à 2 300 MW en Île-de-France en 2021,
+  hors de la période commune.
+- **Valeur à contrôler** : la Normandie descend à 383 MW le 13 avril 2024 vers 13 h UTC,
+  et reste sous 500 MW pendant 3 demi-heures. Rien ne prouve que c'est une erreur.
+- **Exceptions datées dans le test des valeurs vides** : le relevé de minuit de chaque
+  1er janvier et la ligne d'août 2026. Si la source corrige cette ligne, le test
+  continuera de passer.
+- **Le flow Prefect dépend maintenant de cette table** : son `dbt run` construit aussi
+  `silver_eco2mix`, alors que l'ingestion d'éCO2mix reste lancée à la main.
+
+**Prochaine étape** : registre national des installations, en Bronze.
 
 ------------------------------------------------------------------------------
