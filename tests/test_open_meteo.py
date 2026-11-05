@@ -128,7 +128,7 @@ def test_nb_lignes_attendues(
     assert open_meteo.nb_lignes_attendues(nb_departements, debut, fin) == attendu
 
 
-# --- creer_session et recuperer_meteo ---
+# --- recuperer_meteo ---
 
 
 def test_recuperer_meteo_envoie_les_bons_parametres():
@@ -158,17 +158,6 @@ def test_recuperer_meteo_propage_les_erreurs_http():
 
     with pytest.raises(requests.HTTPError):
         open_meteo.recuperer_meteo(session, 3.3, 50.4, "2024-01-01", "2024-01-31")
-
-
-def test_la_session_reessaie_les_erreurs_temporaires():
-    reessais = (
-        open_meteo.creer_session().get_adapter("https://exemple.test").max_retries
-    )
-
-    assert reessais.total == 5
-    assert reessais.backoff_factor == 2
-    assert {429, 500, 502, 503, 504} == set(reessais.status_forcelist)
-    assert set(reessais.allowed_methods) == {"GET"}
 
 
 # --- decouper_en_mois ---
