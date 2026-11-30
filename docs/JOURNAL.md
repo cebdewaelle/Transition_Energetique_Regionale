@@ -1089,3 +1089,37 @@ scraping, API).
 l'API Géo, puis le scraping des jours fériés.
 
 ------------------------------------------------------------------------------
+## 2026-11-30 (extraction du référentiel)
+
+**Objectif du jour** : alimenter Bronze depuis la base de référence, et non plus directement
+depuis l'API Géo.
+
+**Fait** :
+- **Nouvelle chaîne** : API Géo et fichiers CSV, puis la base PostgreSQL `referentiel`, puis
+  Bronze, puis dbt. La base de référence devient la seule source des données de référence.
+- **Extraction** (`bronze_referentiel.py`), avec le rôle en lecture seule :
+  - `bronze.ref_regions` (12 lignes) ;
+  - `bronze.ref_departements` (94 lignes) : jointure interne avec les régions, sur le même
+    schéma qu'avant ;
+  - `bronze.ref_filieres` (10 lignes, nouvelle table) : jointure externe avec les variables
+    météo, pour garder les filières qu'aucune variable n'explique.
+- **dbt** : `dim_filiere` devient un modèle construit sur `bronze.ref_filieres`, à la place du
+  seed, et `dim_region` prend ses noms de région dans le référentiel.
+- **`departements.py`** ne garde que la collecte depuis l'API Géo, utilisée par l'import.
+  Son écriture directe dans Bronze est supprimée.
+- **Tests** : 134 tests Python (16 ajoutés, 2 retirés avec l'ancienne écriture) et 140 tests
+  dbt (6 de plus).
+
+**Décisions prises** :
+- **Toutes les extractions contrôlées avant la première écriture** : une table de référence
+  incomplète n'en remplace aucune.
+- **Colonne `colonne_eco2mix` abandonnée** : elle n'était utilisée par aucun modèle, et elle
+  ne correspond à aucune propriété du modèle MERISE.
+
+**Limites** :
+- **Deux commandes au lieu d'une** : l'import (API vers PostgreSQL) et l'extraction
+  (PostgreSQL vers Bronze) se lancent séparément, à la main.
+
+**Prochaine étape** : scraping des jours fériés.
+
+------------------------------------------------------------------------------
