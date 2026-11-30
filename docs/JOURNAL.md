@@ -1039,3 +1039,139 @@ RustFS dédiés).
 scraping, API).
 
 ------------------------------------------------------------------------------
+## 2026-11-30 (base de référence)
+
+**Objectif du jour** : base de référence PostgreSQL, modélisée avec MERISE, et son import.
+
+**Fait** :
+- **Modèle MERISE** : quatre entités (région, département, filière, variable météo) et deux
+  associations. Un département appartient à une seule région, et une variable météo explique
+  zéro, une ou plusieurs filières. Les deux associations deviennent des clés étrangères.
+- **Modèle physique** (`docker/postgres/referentiel.sql`) : clés primaires et étrangères,
+  contraintes `CHECK` (population positive, coordonnées en métropole, critère de pondération
+  connu), index sur la clé étrangère et description de chaque table.
+- **Création de la base** (`docker/postgres/create-referentiel.sh`) : la base `referentiel` et
+  deux rôles, `referentiel_import` en écriture et `referentiel_lecture` en lecture seule. Le
+  script est lancé par Postgres sur un volume vide et peut être relancé à la main. Il a été
+  vérifié sur un conteneur jetable, puis sur le stack réel.
+- **Import** (`referentiel.py`) : régions et départements depuis l'API Géo, variables météo
+  et filières depuis deux fichiers CSV versionnés. Résultat : 12 régions, 94 départements,
+  6 variables, 10 filières, et les mêmes comptes après une relance.
+- **13 tests Python ajoutés**, soit 120 au total. Deux d'entre eux tournent sur la vraie
+  base, dans une transaction annulée à la fin, et sont ignorés quand la base n'est pas
+  joignable.
+
+**Décisions prises** :
+- **PostgreSQL pour le référentiel** : il fait respecter les clés étrangères et les
+  contraintes, ce que ClickHouse ne fait pas, et il est déjà dans le stack.
+- **Import en une seule transaction**, avec `INSERT … ON CONFLICT DO UPDATE` dans l'ordre des
+  clés étrangères : une ligne refusée annule tout l'import, et une relance ne crée aucun
+  doublon.
+- **Port publié sur la machine locale seulement** (`127.0.0.1:5432`), pour les scripts
+  Python de l'hôte.
+- **Modèle physique hors de `/docker-entrypoint-initdb.d`** : Postgres y exécute aussi les
+  fichiers `.sql`, dans la base de Polaris.
+
+**Difficultés rencontrées** :
+- **Connexion à toutes les bases par défaut** : PostgreSQL accorde le droit `CONNECT` à
+  `PUBLIC` sur chaque base. Le rôle de lecture ne pouvait lire aucune table de Polaris, mais
+  il pouvait se connecter à sa base. Ce droit est désormais retiré sur les bases `polaris` et
+  `postgres`. Polaris, qui se connecte en administrateur, n'est pas concerné.
+- **Un délai dépassé faisait échouer toute la collecte** : le premier import s'est arrêté au
+  bout d'une minute, sur un seul des quelque 95 appels à l'API Géo. Ces appels passent
+  désormais par une session qui réessaie les erreurs passagères, comme ceux d'Open-Meteo.
+
+**Limites** :
+- **Aucune donnée personnelle dans le référentiel** : les populations sont agrégées par
+  département. Le registre des traitements portera sur les comptes d'accès à la base.
+
+**Prochaine étape** : extraction du référentiel vers Bronze, à la place de l'appel direct à
+l'API Géo, puis le scraping des jours fériés.
+
+------------------------------------------------------------------------------
+## 2026-11-30 (extraction du référentiel)
+
+**Objectif du jour** : alimenter Bronze depuis la base de référence, et non plus directement
+depuis l'API Géo.
+
+**Fait** :
+- **Nouvelle chaîne** : API Géo et fichiers CSV, puis la base PostgreSQL `referentiel`, puis
+  Bronze, puis dbt. La base de référence devient la seule source des données de référence.
+- **Extraction** (`bronze_referentiel.py`), avec le rôle en lecture seule :
+  - `bronze.ref_regions` (12 lignes) ;
+  - `bronze.ref_departements` (94 lignes) : jointure interne avec les régions, sur le même
+    schéma qu'avant ;
+  - `bronze.ref_filieres` (10 lignes, nouvelle table) : jointure externe avec les variables
+    météo, pour garder les filières qu'aucune variable n'explique.
+- **dbt** : `dim_filiere` devient un modèle construit sur `bronze.ref_filieres`, à la place du
+  seed, et `dim_region` prend ses noms de région dans le référentiel.
+- **`departements.py`** ne garde que la collecte depuis l'API Géo, utilisée par l'import.
+  Son écriture directe dans Bronze est supprimée.
+- **Tests** : 134 tests Python (16 ajoutés, 2 retirés avec l'ancienne écriture) et 140 tests
+  dbt (6 de plus).
+
+**Décisions prises** :
+- **Toutes les extractions contrôlées avant la première écriture** : une table de référence
+  incomplète n'en remplace aucune.
+- **Colonne `colonne_eco2mix` abandonnée** : elle n'était utilisée par aucun modèle, et elle
+  ne correspond à aucune propriété du modèle MERISE.
+
+**Limites** :
+- **Deux commandes au lieu d'une** : l'import (API vers PostgreSQL) et l'extraction
+  (PostgreSQL vers Bronze) se lancent séparément, à la main.
+
+**Prochaine étape** : scraping des jours fériés.
+
+------------------------------------------------------------------------------
+## 2026-11-30 (jours fériés)
+
+**Objectif du jour** : scraping des jours fériés et leur prise en compte dans l'analyse de la
+consommation.
+
+**Fait** :
+- **Source** : la page Wikipédia « Fêtes et jours fériés en France », et ses deux tableaux en
+  HTML statique, « Fêtes légales (France) » et « Fêtes légales (Alsace-Moselle) ». Chaque
+  tableau a une colonne par année, de 2023 à 2026.
+- **Scraper** (`jours_feries.py`, avec BeautifulSoup) : une seule requête, avec un User-Agent qui
+  identifie le projet, comme le demande Wikimédia. Les tableaux sont repérés par leur première
+  cellule, et les années par leurs en-têtes. Résultat : `bronze.ref_jours_feries`, 52 lignes,
+  13 jours fériés par an.
+- **Traçabilité** : chaque ligne garde le lien permanent vers la version exacte de la page
+  lue (`oldid=241595464`). Wikipédia conserve toutes les versions : le tableau lu reste
+  consultable, même après une modification de la page.
+- **dbt** : `dim_date` reçoit `est_ferie`, `est_ferie_alsace_moselle`, `nom_ferie` et
+  `type_jour` (férié, dimanche, samedi ou ouvré), et le datamart de consommation les reprend.
+- **Tests** : 160 tests Python (26 ajoutés, sur un extrait du vrai HTML conservé dans les
+  tests) et 150 tests dbt (10 de plus).
+- **Premier résultat** : hors période de chauffe, un jour férié consomme comme un week-end,
+  entre un samedi et un dimanche, soit environ 10 % de moins qu'un jour ouvré.
+
+**Décisions prises** :
+- **Wikipédia plutôt que Service-public.fr** : sa page ne donne que l'année en cours, alors
+  qu'il faut 2024 et 2025. L'API officielle des jours fériés relèverait du « service web » et
+  non du scraping.
+- **Écarter les entrées corrompues** : la page est modifiable par tous. Une date dont le jour
+  de la semaine ne correspond pas, ou une fête mobile qui ne respecte pas la date de Pâques
+  (algorithme de Gauss), est écartée et signalée. Une année incomplète après ce tri n'est
+  pas écrite.
+- **Ne remplacer que les années lues sur la page** : la page n'affiche qu'une fenêtre de
+  quelques années. Celles qui en sortent restent dans Bronze.
+- **Alsace-Moselle à part** : le Vendredi saint et la Saint-Étienne ne sont fériés que dans 3
+  des 10 départements du Grand Est. Ils ont leur propre colonne, sans toucher au jour férié
+  national.
+
+**Difficultés rencontrées** :
+- **Repérer les tableaux** : ils n'ont pas de légende (`<caption>`), d'où le repérage par la
+  première cellule. Les dates s'écrivent aussi de deux façons, « 1er » en balise ou en texte,
+  ce qui demande une normalisation.
+- **Comparer à température égale** : pendant la chauffe, les jours fériés paraissent moins
+  consommer qu'un dimanche, mais leurs DJU sont plus bas, parce qu'ils tombent surtout en mai.
+  La comparaison se fait donc hors période de chauffe, ou à DJU égal.
+
+**Limites** :
+- **Fenêtre de la page** : chaque nouvelle année apparaîtra sur la page vers janvier. Le
+  scraper devra alors être relancé, ce qui n'est pas encore automatisé.
+
+**Prochaine étape** : l'API REST sur les datamarts.
+
+------------------------------------------------------------------------------

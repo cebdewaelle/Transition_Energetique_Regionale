@@ -15,6 +15,38 @@ sources:
           - name: horodatage
             data_tests:
               - not_null
+      - name: ref_regions
+        identifier: bronze.ref_regions
+        columns:
+          - name: code_region
+            data_tests:
+              - not_null
+              - unique
+          - name: nom_region
+            data_tests:
+              - not_null
+      - name: ref_filieres
+        identifier: bronze.ref_filieres
+        columns:
+          - name: code_filiere
+            data_tests:
+              - not_null
+              - unique
+          - name: est_renouvelable
+            data_tests:
+              - not_null
+      - name: ref_jours_feries
+        identifier: bronze.ref_jours_feries
+        columns:
+          - name: date_ferie
+            data_tests:
+              - not_null
+          - name: portee
+            data_tests:
+              - not_null
+              - accepted_values:
+                  arguments:
+                    values: ['nationale', 'alsace_moselle']
       - name: ref_departements
         identifier: bronze.ref_departements
         columns:
