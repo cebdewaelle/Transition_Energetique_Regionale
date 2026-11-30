@@ -139,3 +139,143 @@ models:
         description: Date à laquelle l'export a été lu.
         data_tests:
           - not_null
+
+  - name: silver_registre
+    description: >
+      Parc de production d'électricité de la métropole, issu de bronze.registre. Une ligne par
+      installation, ou par agrégat communal des installations de moins de 36 kW. Sont exclues les
+      installations déraccordées et les lignes sans puissance ou sans département.
+    columns:
+      - name: code_eic
+        description: Identifiant EIC de l'installation, vide pour les agrégats de moins de 36 kW.
+        data_tests:
+          - unique
+      - name: est_agregee
+        description: Vrai si la ligne regroupe les installations de moins de 36 kW d'une commune.
+        data_tests:
+          - not_null
+      - name: code_region
+        description: Code INSEE de la région.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: source('bronze', 'ref_departements')
+                field: code_region
+      - name: code_departement
+        description: Code du département, en texte pour conserver le zéro initial.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: source('bronze', 'ref_departements')
+                field: code_departement
+      - name: code_commune
+        description: Code INSEE de la commune, parfois vide dans la source.
+      - name: code_filiere
+        description: Code de la filière de production ou de stockage.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['SOLAI', 'EOLIE', 'HYDLQ', 'BIOEN', 'MARIN', 'GEOTH', 'NUCLE', 'THERM', 'STOCK', 'AUTRE']
+      - name: filiere
+        description: Libellé de la filière.
+      - name: code_technologie
+        description: Code de la technologie (PHOTV, TERRE, FIL.E…), parfois vide.
+      - name: technologie
+        description: Libellé de la technologie.
+      - name: puissance_mw
+        description: Puissance maximale installée, en MW (kW de la source divisés par 1 000).
+        data_tests:
+          - not_null
+      - name: nb_installations
+        description: Nombre d'installations représentées par la ligne.
+        data_tests:
+          - not_null
+      - name: date_mise_en_service
+        description: Date de mise en service, celle de la plus ancienne installation pour un agrégat.
+      - name: date_extraction
+        description: Date à laquelle l'export a été lu.
+        data_tests:
+          - not_null
+
+  - name: silver_poids_departement
+    description: >
+      Part de chaque département dans sa région, pour pondérer la météo : population pour la
+      température, puissance installée pour le vent (éolien), le rayonnement (solaire) et les
+      précipitations et la neige (hydraulique). Les poids de chaque région font 1 au total.
+    columns:
+      - name: code_region
+        description: Code INSEE de la région.
+        data_tests:
+          - not_null
+      - name: code_departement
+        description: Code du département.
+        data_tests:
+          - not_null
+          - unique
+          - relationships:
+              arguments:
+                to: source('bronze', 'ref_departements')
+                field: code_departement
+      - name: population
+        description: Population du département.
+      - name: solaire_mw
+        description: Puissance solaire installée, en MW.
+      - name: eolien_mw
+        description: Puissance éolienne installée, en MW, parcs en mer compris.
+      - name: hydraulique_mw
+        description: Puissance hydraulique installée, en MW, hors énergies marines.
+      - name: poids_population
+        description: Part du département dans la population de la région.
+      - name: poids_solaire
+        description: Part du département dans la puissance solaire de la région.
+      - name: poids_eolien
+        description: Part du département dans la puissance éolienne de la région.
+      - name: poids_hydraulique
+        description: Part du département dans la puissance hydraulique de la région.
+
+  - name: silver_meteo_regionale
+    description: >
+      Météo horaire par région, en UTC : moyenne des départements de la région, pondérée selon
+      silver_poids_departement. Les DJU ne sont pas calculés ici, mais par département en Gold.
+    columns:
+      - name: code_region
+        description: Code INSEE de la région.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: source('bronze', 'ref_departements')
+                field: code_region
+      - name: horodatage
+        description: Début de l'heure de la mesure, en UTC.
+        data_tests:
+          - not_null
+      - name: temperature_2m
+        description: Température à 2 m, en °C, pondérée par la population.
+        data_tests:
+          - not_null
+      - name: wind_speed_100m
+        description: Vitesse du vent à 100 m, en m/s, pondérée par la puissance éolienne.
+        data_tests:
+          - not_null
+      - name: shortwave_radiation
+        description: Rayonnement solaire reçu au sol, en W/m², pondéré par la puissance solaire.
+        data_tests:
+          - not_null
+      - name: precipitation
+        description: Précipitations, en mm, pondérées par la puissance hydraulique.
+        data_tests:
+          - not_null
+      - name: snowfall
+        description: Chutes de neige, en cm, pondérées par la puissance hydraulique.
+        data_tests:
+          - not_null
+      - name: snow_depth
+        description: Épaisseur de neige au sol, en m, pondérée par la puissance hydraulique.
+        data_tests:
+          - not_null
+      - name: nb_departements
+        description: Nombre de départements entrés dans la moyenne, pour contrôler qu'aucun ne manque.
