@@ -1175,3 +1175,56 @@ consommation.
 **Prochaine étape** : l'API REST sur les datamarts.
 
 ------------------------------------------------------------------------------
+## 2026-11-30 (API REST)
+
+**Objectif du jour** : mise à disposition des datamarts par une API REST authentifiée.
+
+**Fait** :
+- **API FastAPI** (`src/transition_energetique_regionale/api/`), avec 6 routes :
+  - `POST /jeton` pour s'authentifier, et `GET /sante` pour la supervision ;
+  - `GET /regions`, la couverture mensuelle d'une région et la couverture annuelle des
+    12 régions ;
+  - la consommation journalière d'une région, avec ses DJU, ses jours fériés et une
+    pagination.
+- **Authentification OAuth2** : un identifiant et un mot de passe donnent un jeton JWT signé,
+  valable 30 minutes, à envoyer dans l'en-tête `Authorization`.
+- **Deux profils** : `partenaire` (agrégats mensuels et annuels) et `analyste` (le détail
+  journalier en plus). Un partenaire qui demande le détail journalier reçoit un refus 403.
+- **Comptes de l'API** dans la base de référence, dans un schéma `api` séparé : identifiant,
+  hachage Argon2 du mot de passe, profil, état actif. Le rôle `api_lecture` ne lit que cette
+  table, et la création des comptes passe par l'administrateur.
+- **Données** : l'API lit ClickHouse avec un utilisateur dédié, rattaché au rôle `analyste`,
+  donc sans accès à `gold`. Un datamart `mart_regions` lui donne la liste des régions.
+- **Documentation** : OpenAPI 3.1 générée par FastAPI (`/docs`), exportée dans
+  `docs/api/openapi.json`, et une collection Postman de 15 cas de démonstration dans
+  `docs/api/`. La collection a été rejouée sans écart contre l'API lancée.
+- **Tests** : 200 tests Python (40 ajoutés pour l'API, dont un de bout en bout sur les vraies
+  bases) et 154 tests dbt (4 de plus).
+
+**Décisions prises** :
+- **FastAPI** : la documentation OpenAPI est produite à partir du code et reste donc à jour.
+  Les paramètres sont validés, et OAuth2 est pris en charge nativement.
+- **L'API n'ajoute aucun droit** : son utilisateur ClickHouse voit exactement ce que voit un
+  analyste.
+- **Comptes en base plutôt que dans un fichier** : ils peuvent être désactivés sans perdre leur
+  historique, et ce sont des données personnelles, inscrites au registre des traitements.
+- **Requêtes paramétrées** : les valeurs reçues ne sont jamais collées dans le texte SQL, ce qui
+  écarte l'injection SQL.
+- **Une même réponse pour un mauvais mot de passe et pour un compte inconnu**, avec un temps de
+  vérification identique : l'API ne révèle pas quels comptes existent.
+
+**Difficultés rencontrées** :
+- **Alias et agrégats dans ClickHouse** : un alias portant le nom d'une colonne la masque.
+  `sum(production_enr_gwh) AS production_enr_gwh` faisait du calcul du taux suivant une
+  somme de somme, refusée par ClickHouse : la route de couverture annuelle renvoyait une
+  erreur 500. Les totaux passent désormais par d'autres noms.
+
+**Limites** :
+- **API lancée à la main**, sur la machine, sans HTTPS : c'est suffisant pour un environnement
+  de test, pas pour une mise en production.
+- **Pas de limitation du nombre de requêtes** par compte.
+
+**Prochaine étape** : rédaction des livrables E4 et E5, puis les briques d'E7 (temps réel,
+monitoring, OpenMetadata).
+
+------------------------------------------------------------------------------
