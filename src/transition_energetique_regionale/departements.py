@@ -1,9 +1,7 @@
 from datetime import date
 
 import pyarrow as pa
-from dotenv import load_dotenv
 
-from transition_energetique_regionale.catalogue import charger_catalogue
 from transition_energetique_regionale.odre import creer_session
 
 API_GEO = "https://geo.api.gouv.fr"
@@ -29,7 +27,7 @@ CODES_REGIONS = {
     "93": "Provence-Alpes-Côte d'Azur",
 }
 
-# Schéma de la table bronze.ref_departements
+# Schéma de la table bronze.ref_departements, alimentée par bronze_referentiel.py
 SCHEMA = pa.schema(
     [
         ("code_departement", pa.string()),
@@ -114,33 +112,3 @@ def recuperer_departements() -> list[dict]:
                 }
             )
     return liste_departements
-
-
-def ecrire_table(liste_departements: list[dict]) -> None:
-    """Écrit les lignes dans bronze.ref_departements, en remplaçant son contenu.
-
-    Args:
-        liste_departements (list): Une liste de dictionnaires contenant les informations des départements.
-    """
-    if len(liste_departements) != NB_DEPARTEMENTS:
-        raise ValueError(
-            f"{len(liste_departements)} départements au lieu de {NB_DEPARTEMENTS}"
-        )
-
-    donnees = pa.Table.from_pylist(liste_departements, schema=SCHEMA)
-
-    catalogue = charger_catalogue()
-    catalogue.create_namespace_if_not_exists("bronze")
-    table = catalogue.create_table_if_not_exists(
-        "bronze.ref_departements", schema=SCHEMA
-    )
-
-    table.overwrite(donnees)
-
-
-if __name__ == "__main__":
-    load_dotenv()
-
-    liste_departements = recuperer_departements()
-    ecrire_table(liste_departements)
-    print(f"{len(liste_departements)} départements écrits dans bronze.ref_departements")

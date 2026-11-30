@@ -133,29 +133,3 @@ def test_les_lignes_respectent_le_schema_et_gardent_les_zeros_des_codes():
     assert table.schema == departements.SCHEMA
     assert table["code_departement"].to_pylist() == ["01"]
     assert set(ligne_departement()) == set(departements.SCHEMA.names)
-
-
-def test_ecrire_table_refuse_un_nombre_de_departements_incorrect(monkeypatch):
-    faux_catalogue = MagicMock(side_effect=AssertionError("catalogue appelé"))
-    monkeypatch.setattr(departements, "charger_catalogue", faux_catalogue)
-
-    with pytest.raises(ValueError, match="93 départements au lieu de 94"):
-        departements.ecrire_table([ligne_departement()] * 93)
-
-    faux_catalogue.assert_not_called()
-
-
-def test_ecrire_table_remplace_le_contenu_de_la_table(monkeypatch):
-    catalogue = MagicMock()
-    monkeypatch.setattr(departements, "charger_catalogue", lambda: catalogue)
-
-    departements.ecrire_table([ligne_departement()] * 94)
-
-    catalogue.create_namespace_if_not_exists.assert_called_once_with("bronze")
-    table = catalogue.create_table_if_not_exists.return_value
-    assert catalogue.create_table_if_not_exists.call_args.args[0] == (
-        "bronze.ref_departements"
-    )
-    table.overwrite.assert_called_once()
-    assert table.overwrite.call_args.args[0].num_rows == 94
-    table.append.assert_not_called()
