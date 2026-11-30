@@ -799,3 +799,54 @@ météo régionale pondérée.
 **Prochaine étape** : modèle Gold en étoile, avec les DJU et le taux de couverture.
 
 ------------------------------------------------------------------------------
+## 2026-11-30
+
+**Objectif du jour** : conception de la couche Gold et premières tables du modèle en
+étoile.
+
+**Fait** :
+- **Conception** : six besoins d'analyse repris du README, et une constellation de trois
+  tables de faits qui partagent leurs dimensions (bus matrix) : `fait_energie_horaire`
+  (une région, une heure UTC), `fait_energie_journaliere` (une région, un jour local) et
+  `fait_parc_installe` (une région, une filière, une version du registre).
+- **Dimensions** : `dim_region` (12 régions, avec leur population), `dim_date` (974 jours
+  locaux, avec saison et période de chauffe) et `dim_filiere`, chargée depuis un fichier
+  CSV versionné (seed dbt).
+- **`gold.fait_energie_horaire`** : 280 464 lignes, soit 12 régions × 23 372 heures. Chaque
+  heure regroupe les deux demi-heures d'éCO2mix, croisées avec la météo régionale.
+- **Période d'analyse en variables dbt** (`debut_periode`, `fin_periode`), en jours locaux.
+- **27 tests dbt ajoutés**, soit 96 au total.
+
+**Décisions prises** :
+- **Bottom-up (Kimball)** : un seul domaine, un faible volume et des besoins qui arrivent
+  sous forme d'hypothèses successives. Un modèle d'entreprise normalisé (top-down) n'apporte
+  rien ici.
+- **Filières en colonnes** dans les faits horaires : c'est le format d'éCO2mix, et le taux
+  de couverture reste un simple calcul par ligne. `dim_filiere` sert au parc installé.
+- **Clés naturelles** (code INSEE, date) : elles sont stables, et aucune dimension ne varie
+  dans le temps.
+- **Heure UTC pour les jointures, jour et heure locaux pour l'analyse** : la consommation
+  suit l'heure française.
+
+**Difficultés rencontrées** :
+- **Réconciliation avec RTE** : le taux de couverture recalculé, `100 × (éolien + solaire +
+  hydraulique + bioénergies) / consommation`, retrouve la somme des `tco_*` publiés par RTE
+  à moins de 0,1 point sur chaque demi-heure de l'historique. À l'heure, en revanche, un
+  rapport de moyennes ne vaut pas une moyenne de rapports : le contrôle se fait donc à la
+  demi-heure, en Silver.
+- **Heures aberrantes dans la source** : 15 heures où les deux demi-heures se contredisent.
+  Le 23 août 2026 à 16 h UTC, le Centre-Val de Loire affiche 12 354 MW de consommation, puis
+  1 505 MW la demi-heure suivante, au moment même où l'Île-de-France affiche 0. Le 13 avril
+  2024, des heures de huit régions sont touchées. Elles restent dans les faits et un test
+  d'avertissement les signale.
+
+**Limites** :
+- **Heures aberrantes** : elles faussent un maximum ou un taux de charge. Leur exclusion des
+  indicateurs reste à décider au moment des datamarts.
+- **Première heure de la période** : minuit le 1er janvier 2024 en heure locale manque, car la
+  météo commence à 00:00 UTC.
+
+**Prochaine étape** : `fait_energie_journaliere`, avec les DJU, puis le parc installé et les
+datamarts.
+
+------------------------------------------------------------------------------
