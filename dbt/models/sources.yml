@@ -35,6 +35,18 @@ sources:
           - name: est_renouvelable
             data_tests:
               - not_null
+      - name: ref_jours_feries
+        identifier: bronze.ref_jours_feries
+        columns:
+          - name: date_ferie
+            data_tests:
+              - not_null
+          - name: portee
+            data_tests:
+              - not_null
+              - accepted_values:
+                  arguments:
+                    values: ['nationale', 'alsace_moselle']
       - name: ref_departements
         identifier: bronze.ref_departements
         columns:
