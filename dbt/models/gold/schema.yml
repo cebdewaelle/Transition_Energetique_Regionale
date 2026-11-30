@@ -1,0 +1,121 @@
+version: 2
+
+models:
+  - name: dim_region
+    description: Dimension des 12 régions métropolitaines couvertes par éCO2mix.
+    columns:
+      - name: code_region
+        description: Code INSEE de la région, clé de la dimension.
+        data_tests:
+          - not_null
+          - unique
+      - name: nom_region
+        description: Nom de la région.
+        data_tests:
+          - not_null
+      - name: nb_departements
+        description: Nombre de départements de la région.
+      - name: population
+        description: Population de la région, somme de celle de ses départements.
+
+  - name: dim_date
+    description: Dimension calendrier, un jour local (Europe/Paris) par ligne sur la période d'analyse.
+    columns:
+      - name: date_jour
+        description: Jour local, clé de la dimension.
+        data_tests:
+          - not_null
+          - unique
+      - name: annee
+        description: Année.
+      - name: trimestre
+        description: Trimestre, de 1 à 4.
+      - name: mois
+        description: Mois, de 1 à 12.
+      - name: jour_semaine
+        description: Jour de la semaine, de 1 (lundi) à 7 (dimanche).
+      - name: est_weekend
+        description: Vrai le samedi et le dimanche.
+      - name: saison
+        description: Saison météorologique (hiver = décembre à février).
+      - name: est_periode_chauffe
+        description: Vrai d'octobre à mai.
+
+  - name: fait_energie_horaire
+    description: >
+      Faits horaires par région, en UTC : consommation et production par filière (moyenne des
+      deux demi-heures d'éCO2mix, en MW), taux de couverture par les renouvelables et météo
+      régionale pondérée.
+    columns:
+      - name: code_region
+        description: Code INSEE de la région.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_region')
+                field: code_region
+      - name: horodatage
+        description: Début de l'heure, en UTC.
+        data_tests:
+          - not_null
+      - name: date_jour
+        description: Jour local (Europe/Paris) de l'heure, clé vers dim_date.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_jour
+      - name: heure_locale
+        description: Heure locale (Europe/Paris), de 0 à 23.
+        data_tests:
+          - not_null
+      - name: consommation_mw
+        description: Consommation moyenne sur l'heure, en MW.
+        data_tests:
+          - not_null
+      - name: eolien_mw
+        description: Production éolienne moyenne, en MW.
+      - name: solaire_mw
+        description: Production solaire moyenne, en MW.
+      - name: hydraulique_mw
+        description: Production hydraulique moyenne, en MW, hors pompage (la Rance comprise en Bretagne).
+      - name: bioenergies_mw
+        description: Production des bioénergies moyenne, en MW.
+      - name: nucleaire_mw
+        description: Production nucléaire moyenne, en MW.
+      - name: thermique_mw
+        description: Production thermique fossile moyenne, en MW.
+      - name: pompage_mw
+        description: Consommation des stations de pompage, en MW, négative ou nulle.
+      - name: ech_physiques_mw
+        description: Solde des échanges physiques de la région, en MW.
+      - name: production_enr_mw
+        description: Production renouvelable (éolien, solaire, hydraulique, bioénergies), en MW.
+        data_tests:
+          - not_null
+      - name: taux_couverture_enr
+        description: Part de la consommation couverte par la production renouvelable, en %.
+        data_tests:
+          - not_null
+      - name: taux_couverture_enr_rte
+        description: Somme des taux de couverture publiés par RTE pour les mêmes filières, en %, pour contrôle.
+      - name: nb_releves
+        description: Nombre de demi-heures éCO2mix dans l'heure, normalement 2.
+      - name: temperature_2m
+        description: Température régionale pondérée par la population, en °C.
+        data_tests:
+          - not_null
+      - name: wind_speed_100m
+        description: Vent à 100 m pondéré par la puissance éolienne, en m/s.
+        data_tests:
+          - not_null
+      - name: shortwave_radiation
+        description: Rayonnement pondéré par la puissance solaire, en W/m².
+        data_tests:
+          - not_null
+      - name: precipitation
+        description: Précipitations pondérées par la puissance hydraulique, en mm.
+        data_tests:
+          - not_null
