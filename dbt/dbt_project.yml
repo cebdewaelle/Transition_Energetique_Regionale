@@ -20,6 +20,9 @@ models:
     marts:
       +schema: marts
       +materialized: view
+      # La vue s'exécute avec les droits de dbt : un analyste n'a besoin d'aucun droit sur gold.
+      +sql_security: definer
+      +definer: "{{ env_var('CLICKHOUSE_DBT_USER') }}"
 
 seeds:
   transition_energetique_regionale:

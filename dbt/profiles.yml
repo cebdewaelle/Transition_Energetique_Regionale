@@ -5,6 +5,6 @@ transition_energetique_regionale:
       type: clickhouse
       host: localhost
       port: 8123
-      user: "{{ env_var('CLICKHOUSE_USER') }}"
-      password: "{{ env_var('CLICKHOUSE_PASSWORD') }}"
-      schema: default
+      user: "{{ env_var('CLICKHOUSE_DBT_USER') }}"
+      password: "{{ env_var('CLICKHOUSE_DBT_PASSWORD') }}"
+      schema: silver  # base par défaut de la connexion ; chaque dossier de modèles a son schéma

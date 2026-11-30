@@ -1,0 +1,37 @@
+#!/bin/bash
+#
+# Rôles et utilisateurs de ClickHouse. Les droits sont donnés aux rôles, et chaque
+# utilisateur reçoit un rôle. Le script est idempotent : il peut être relancé pour
+# appliquer une évolution des droits ou un changement de mot de passe.
+#
+# Il demande CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT=1 pour l'administrateur.
+#
+set -e
+
+clickhouse-client --user "$CLICKHOUSE_USER" --password "$CLICKHOUSE_PASSWORD" --multiquery <<SQL
+-- Rôle de dbt : lecture des sources Iceberg, écriture dans les couches qu'il construit.
+CREATE ROLE IF NOT EXISTS transformation;
+GRANT SELECT ON polaris.* TO transformation;
+GRANT CREATE DATABASE, SELECT, INSERT, ALTER, CREATE TABLE, CREATE VIEW, DROP TABLE, DROP VIEW, TRUNCATE, SHOW
+    ON silver.* TO transformation;
+GRANT CREATE DATABASE, SELECT, INSERT, ALTER, CREATE TABLE, CREATE VIEW, DROP TABLE, DROP VIEW, TRUNCATE, SHOW
+    ON gold.* TO transformation;
+GRANT CREATE DATABASE, SELECT, INSERT, ALTER, CREATE TABLE, CREATE VIEW, DROP TABLE, DROP VIEW, TRUNCATE, SHOW
+    ON marts.* TO transformation;
+
+-- Rôle des analystes : lecture des seuls datamarts.
+CREATE ROLE IF NOT EXISTS analyste;
+GRANT SELECT ON marts.* TO analyste;
+
+-- Utilisateur technique de dbt.
+CREATE USER IF NOT EXISTS $CLICKHOUSE_DBT_USER;
+ALTER USER $CLICKHOUSE_DBT_USER IDENTIFIED BY '$CLICKHOUSE_DBT_PASSWORD';
+GRANT transformation TO $CLICKHOUSE_DBT_USER;
+SET DEFAULT ROLE transformation TO $CLICKHOUSE_DBT_USER;
+
+-- Utilisateur nominatif d'un analyste.
+CREATE USER IF NOT EXISTS $CLICKHOUSE_CEB_USER;
+ALTER USER $CLICKHOUSE_CEB_USER IDENTIFIED BY '$CLICKHOUSE_CEB_PASSWORD';
+GRANT analyste TO $CLICKHOUSE_CEB_USER;
+SET DEFAULT ROLE analyste TO $CLICKHOUSE_CEB_USER;
+SQL
