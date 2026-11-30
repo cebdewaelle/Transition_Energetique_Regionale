@@ -747,3 +747,55 @@ et tests d'unicité et de continuité.
 **Prochaine étape** : modèle Silver du registre, puis météo régionale pondérée.
 
 ------------------------------------------------------------------------------
+## 2026-11-06
+
+**Objectif du jour** : modèles Silver du registre, des poids par département et de la
+météo régionale pondérée.
+
+**Fait** :
+- **`silver.silver_registre`** : 138 149 lignes pour les 94 départements métropolitains.
+  Les lignes hors métropole, déraccordées (25), sans puissance (31) ou sans département
+  (33) sont exclues, et la puissance est convertie de kW en MW.
+- **`silver.silver_poids_departement`** : la part de chaque département dans sa région,
+  selon la population et la puissance solaire, éolienne et hydraulique installée.
+- **`silver.silver_meteo_regionale`** : 298 080 lignes, soit 12 régions × 24 840 heures, de
+  janvier 2024 à octobre 2026. Chaque variable est pondérée selon ce qu'elle doit expliquer :
+  la température par la population, le vent par l'éolien, le rayonnement par le solaire, les
+  précipitations et la neige par l'hydraulique.
+- **31 tests dbt ajoutés**, soit 69 au total : somme des poids égale à 1 dans chaque région,
+  aucun département manquant dans une moyenne, même nombre d'heures pour chaque région,
+  couverture des trois filières dans chaque région, plages de valeurs. Les tests de
+  complétude et de somme ont été vérifiés sur un département retiré et un poids faussé.
+
+**Décisions prises** :
+- **Une ligne du registre comme grain** : les 33 389 agrégats de moins de 36 kW n'ont pas
+  d'identifiant, et même dix colonnes ne suffisent pas à les distinguer. L'unicité est donc
+  testée sur le code EIC, seulement quand il existe.
+- **Toutes les filières conservées en Silver**, nucléaire et thermique compris : seules
+  trois filières servent aux pondérations, mais les autres restent disponibles.
+- **Agrégats suspects conservés** : 9 agrégats censés regrouper des installations de moins
+  de 36 kW affichent une moyenne bien supérieure. Six d'entre eux existent depuis 2020 ou
+  2022 avec une puissance presque stable : c'est un comportement constant de la source.
+  Le septième, à Goderville (76302), passe de 79 kW à 24,9 MW dans la seule
+  dernière version. Rien ne prouve l'erreur : les lignes restent, et un test d'avertissement
+  les signale à chaque exécution.
+- **DJU hors de ce modèle** : ils seront calculés par département à partir des
+  températures minimale et maximale du jour, puis pondérés par la population, en Gold.
+
+**Difficultés rencontrées** :
+- **Jointure sans correspondance** : sur ce serveur ClickHouse, une jointure externe sans
+  correspondance donne `NULL` et non `0`. Les puissances sont donc protégées par un
+  `coalesce`.
+
+**Limites** :
+- **Poids des agrégats suspects** : ils représentent 20,6 % du solaire de la Manche et
+  13,7 % de celui de la Seine-Maritime.
+- **Éolien en mer** : en Normandie, 75 % de la puissance éolienne est rattachée à la
+  Seine-Maritime, à cause du parc en mer de Fécamp. Le vent relevé au centre du
+  département représente mal le vent en mer.
+- **Bretagne** : les précipitations y sont pondérées par 34 MW d'hydraulique, alors que la
+  production hydraulique d'éCO2mix vient surtout de la Rance.
+
+**Prochaine étape** : modèle Gold en étoile, avec les DJU et le taux de couverture.
+
+------------------------------------------------------------------------------
