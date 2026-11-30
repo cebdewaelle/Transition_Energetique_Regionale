@@ -45,6 +45,13 @@ select
     100 * production_enr_mw / nullIf(e.consommation_mw, 0) as taux_couverture_enr,
     e.taux_couverture_enr_rte as taux_couverture_enr_rte,
     e.nb_releves as nb_releves,
+    -- Heure dont les deux demi-heures se contredisent (valeur aberrante dans la source) :
+    -- le taux calculé s'écarte alors de la moyenne des taux publiés par RTE.
+    coalesce(
+        e.taux_couverture_enr_rte is not null
+        and abs(taux_couverture_enr - e.taux_couverture_enr_rte) > 0.02 * e.taux_couverture_enr_rte + 0.1,
+        false
+    ) as est_suspecte,
     m.temperature_2m as temperature_2m,
     m.wind_speed_100m as wind_speed_100m,
     m.shortwave_radiation as shortwave_radiation,

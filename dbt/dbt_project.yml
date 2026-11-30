@@ -17,6 +17,9 @@ models:
     gold:
       +schema: gold
       +materialized: table
+    marts:
+      +schema: marts
+      +materialized: view
 
 seeds:
   transition_energetique_regionale:
