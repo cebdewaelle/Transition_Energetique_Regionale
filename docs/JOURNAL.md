@@ -892,3 +892,36 @@ datamarts.
 **Prochaine étape** : `fait_parc_installe`, puis les datamarts.
 
 ------------------------------------------------------------------------------
+## 2026-11-30 (fin de journée)
+
+**Objectif du jour** : table de faits du parc installé.
+
+**Fait** :
+- **`gold.fait_parc_installe`** : 91 lignes, une par région et par filière, pour la version
+  du registre chargée le 5 novembre. Elles totalisent 172 598 MW et 138 149 lignes du
+  registre, comme Silver.
+- **9 tests dbt ajoutés**, soit 120 au total, dont une réconciliation de la dernière version
+  avec `silver_registre`, filière par filière.
+
+**Décisions prises** :
+- **Table incrémentale** (stratégie `delete_insert`, clé région, filière et date de
+  chargement) : le registre est remplacé à chaque chargement en Bronze et en Silver. Ici,
+  chaque version s'ajoute aux précédentes, ce qui en fait une photo périodique du parc.
+  Elle permettra de suivre son évolution et de calculer un taux de charge avec le parc de
+  la bonne époque. Vérifié sur trois cas : premier chargement, relance le même jour (la
+  version du jour est remplacée, sans doublon) et version plus ancienne conservée (essai
+  avec une fausse version, supprimée ensuite).
+
+**Difficultés rencontrées** :
+- **Clé de tri et valeurs vides** : ClickHouse refuse une colonne `Nullable` dans une clé de
+  tri. `date_extraction` l'est en Silver, mais le test `not_null` garantit qu'elle n'est
+  jamais vide : elle passe donc par `assumeNotNull`, comme les autres clés.
+
+**Limites** :
+- **Une seule version pour l'instant** : l'historique du parc commence avec ce chargement.
+  Les versions annuelles plus anciennes du registre ne sont pas importées.
+
+**Prochaine étape** : datamarts (couverture mensuelle, consommation et DJU), avec la
+décision sur les heures aberrantes.
+
+------------------------------------------------------------------------------
