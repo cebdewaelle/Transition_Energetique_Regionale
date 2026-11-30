@@ -9,13 +9,19 @@ authors = [
 requires-python = ">=3.12"
 dependencies = [
     "beautifulsoup4>=4.15.0",
+    "clickhouse-connect>=1.12.0",
     "dbt-clickhouse>=1.10.3",
     "dbt-core>=1.12.6",
+    "fastapi>=0.150.0",
     "prefect>=3.9.1",
     "psycopg[binary]>=3.3.9",
+    "pwdlib[argon2]>=0.4.2",
     "pyiceberg[pyarrow,pyiceberg-core]>=0.12.0",
+    "pyjwt>=2.15.1",
     "python-dotenv>=1.2.4",
+    "python-multipart>=0.0.34",
     "requests>=2.34.2",
+    "uvicorn>=0.54.0",
 ]
 
 [project.scripts]
