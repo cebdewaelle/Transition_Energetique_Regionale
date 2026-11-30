@@ -38,3 +38,5 @@ sources:
           - name: heure
             data_tests:
               - not_null
+      - name: registre
+        identifier: bronze.registre
