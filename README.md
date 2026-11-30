@@ -38,6 +38,9 @@ Les **bioénergies** (biomasse, biogaz, incinération des déchets), elles, brû
 - **Ingestion** : Python (API Open Data Réseaux Énergies - ODRE, et Open-Meteo pour la météo).
 - **Stockage (Data Lake)** : RustFS (stockage objet compatible S3) + Apache Iceberg, format de table ouvert pour les données brutes (Bronze).
 - **Catalogue Iceberg** : Apache Polaris, avec ses métadonnées persistées dans PostgreSQL.
+- **Temps réel** : Redpanda (compatible avec l'API Kafka), pour le flux éCO2mix temps réel.
+- **Catalogue de données** : OpenMetadata (recherche, lignage, propriétaires, classification de sensibilité), alimenté par des connecteurs lancés par Prefect.
+- **Supervision** : Prometheus, Alertmanager et Grafana, avec des alertes par e-mail (Mailpit en local).
 - **Transformation (Data Warehouse)** : ClickHouse comme moteur OLAP + dbt (via dbt-clickhouse) pour les transformations SQL.
 - **Qualité des données** : tests dbt (schéma et contenu) + pytest (tests unitaires et d'intégration).
 - **Visualisation** : Metabase (connecteur ClickHouse natif, gratuit).
@@ -69,7 +72,14 @@ cp .env.example .env    # puis renseigner ses propres valeurs
 docker compose up -d
 ```
 
-Lance RustFS, PostgreSQL, Polaris, ClickHouse et le serveur Prefect, puis crée le bucket, le catalogue Iceberg et la connexion de ClickHouse au catalogue.
+Lance RustFS, PostgreSQL, Polaris, ClickHouse, Redpanda, le serveur Prefect, la supervision et OpenMetadata (`COMPOSE_FILE` du `.env` ajoute `docker-compose.catalogue.yml`), puis crée le bucket, le catalogue Iceberg et la connexion de ClickHouse au catalogue.
+
+Mise en place du catalogue de données, puis premier passage des connecteurs :
+
+```
+uv run python -m transition_energetique_regionale.catalogue_donnees.mise_en_place
+uv run python -m transition_energetique_regionale.catalogue_donnees.connecteurs
+```
 
 
 # Avancement

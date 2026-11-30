@@ -1,90 +1,233 @@
 version: 2
+
+# Tables Bronze (Iceberg, catalogue Polaris), lues par ClickHouse dans la base polaris.
+#
+# Les métadonnées sous config.meta sont reprises par le catalogue de données (OpenMetadata) :
+#   owner                          propriétaire (data owner) : une équipe du catalogue ;
+#   openmetadata.tags              classification de sensibilité ;
+#   openmetadata.customProperties  source, fréquence de collecte et licence.
 sources:
   - name: bronze
+    description: >-
+      Zone brute du lac : les données telles que fournies par les sources, au format Iceberg,
+      avec leur date d'extraction. Aucune donnée personnelle.
     schema: polaris
     quoting:
       identifier: true
     tables:
       - name: meteo_horaire
         identifier: bronze.meteo_horaire
+        description: >-
+          Météo horaire par département (point de grille le plus proche du centre du département), en UTC : température,
+          vent à 100 m, rayonnement solaire, précipitations et neige.
+        config:
+          meta:
+            owner: IngenierieDonnees
+            openmetadata:
+              tags: [Sensibilite.Publique]
+              customProperties:
+                source: "Open-Meteo, API d'archives historiques : https://archive-api.open-meteo.com/v1/archive"
+                frequenceCollecte: Mensuelle
+                licence: CC BY 4.0
         columns:
           # assumeNotNull en Silver masquerait une valeur vide : on contrôle donc la source.
           - name: code_departement
+            description: Code du département, en texte pour conserver le zéro initial.
             data_tests:
               - not_null
           - name: horodatage
+            description: Début de l'heure de la mesure, en UTC.
             data_tests:
               - not_null
+          - name: date_extraction
+            description: Date et heure de l'appel à l'API.
       - name: ref_regions
         identifier: bronze.ref_regions
+        description: >-
+          Régions métropolitaines couvertes par éCO2mix (12, sans la Corse), extraites de la base
+          de référence PostgreSQL.
+        config:
+          meta:
+            owner: IngenierieDonnees
+            openmetadata:
+              tags: [Sensibilite.Publique]
+              customProperties:
+                source: "Base de référence PostgreSQL (table region), issue du Code officiel géographique de l'Insee"
+                frequenceCollecte: Ponctuelle
+                licence: Licence Ouverte 2.0 (Etalab)
         columns:
           - name: code_region
+            description: Code Insee de la région, clé de jointure avec éCO2mix.
             data_tests:
               - not_null
               - unique
           - name: nom_region
+            description: Nom officiel de la région.
             data_tests:
               - not_null
       - name: ref_filieres
         identifier: bronze.ref_filieres
+        description: >-
+          Filières de production d'électricité, avec la variable météo qui pondère chacune
+          (vent pour l'éolien, rayonnement pour le solaire), extraites de la base de référence.
+        config:
+          meta:
+            owner: IngenierieDonnees
+            openmetadata:
+              tags: [Sensibilite.Interne]
+              customProperties:
+                source: "Base de référence PostgreSQL (tables filiere et variable_meteo), définie par le projet"
+                frequenceCollecte: Ponctuelle
         columns:
           - name: code_filiere
+            description: Code de la filière, tel qu'il apparaît dans les colonnes d'éCO2mix.
             data_tests:
               - not_null
               - unique
           - name: est_renouvelable
+            description: Vrai pour une filière renouvelable, compté dans le taux de couverture.
             data_tests:
               - not_null
       - name: ref_jours_feries
         identifier: bronze.ref_jours_feries
+        description: >-
+          Jours fériés en France, nationaux et propres à l'Alsace-Moselle, extraits par scraping
+          d'une version figée de la page Wikipédia.
+        config:
+          meta:
+            owner: IngenierieDonnees
+            openmetadata:
+              tags: [Sensibilite.Publique]
+              customProperties:
+                source: "Wikipédia, page « Fêtes et jours fériés en France », version figée (lien permanent dans la colonne source)"
+                frequenceCollecte: Ponctuelle
+                licence: CC BY-SA 4.0
         columns:
           - name: date_ferie
+            description: Date du jour férié.
             data_tests:
               - not_null
           - name: portee
+            description: "nationale, ou alsace_moselle pour les deux jours propres aux départements 57, 67 et 68."
             data_tests:
               - not_null
               - accepted_values:
                   arguments:
                     values: ['nationale', 'alsace_moselle']
+          - name: source
+            description: Lien permanent de la version de la page lue.
       - name: ref_departements
         identifier: bronze.ref_departements
+        description: >-
+          Départements des 12 régions, avec leur population et leur centre (moyenne des centres de leurs communes),
+          extraits de la base de référence.
+        config:
+          meta:
+            owner: IngenierieDonnees
+            openmetadata:
+              tags: [Sensibilite.Publique]
+              customProperties:
+                source: "Base de référence PostgreSQL (table departement), chargée depuis l'API Géo : https://geo.api.gouv.fr"
+                frequenceCollecte: Ponctuelle
+                licence: Licence Ouverte 2.0 (Etalab)
         columns:
           - name: code_departement
+            description: Code du département (2A et 2B exclus, comme la Corse).
             data_tests:
               - not_null
               - unique
           - name: population
+            description: Population (somme de celles des communes), qui pondère la météo des départements dans une région.
             data_tests:
               - not_null
       - name: eco2mix_regional
         identifier: bronze.eco2mix_regional
+        description: >-
+          éCO2mix régional consolidé et définitif de RTE : consommation et production par filière,
+          par région, au pas de 30 minutes, en MW.
+        config:
+          meta:
+            owner: IngenierieDonnees
+            openmetadata:
+              tags: [Sensibilite.Publique]
+              customProperties:
+                source: "ODRE, jeu eco2mix-regional-cons-def : https://odre.opendatasoft.com/explore/dataset/eco2mix-regional-cons-def/"
+                frequenceCollecte: Ponctuelle
+                licence: Licence Ouverte 2.0 (Etalab)
         columns:
           - name: code_insee_region
+            description: Code Insee de la région.
             data_tests:
               - not_null
           - name: date_heure
+            description: Début du pas de temps, en UTC.
             data_tests:
               - not_null
           # La règle de dédoublonnage repose sur cette colonne.
           - name: heure
+            description: Heure locale (Europe/Paris) du pas de temps, qui départage les doublons du changement d'heure.
             data_tests:
               - not_null
+          - name: consommation
+            description: Consommation de la région, en MW.
       - name: eco2mix_temps_reel
         identifier: bronze.eco2mix_temps_reel
+        description: >-
+          éCO2mix régional temps réel, au pas de 15 minutes, reçu par le topic eco2mix-temps-reel
+          de Redpanda et écrit par lots par le consommateur. Plusieurs lignes possibles par quart
+          d'heure : la dernière reçue fait foi (Silver).
+        config:
+          meta:
+            owner: IngenierieDonnees
+            openmetadata:
+              tags: [Sensibilite.Publique]
+              customProperties:
+                source: "ODRE, jeu eco2mix-regional-tr : https://odre.opendatasoft.com/explore/dataset/eco2mix-regional-tr/"
+                frequenceCollecte: Temps réel
+                licence: Licence Ouverte 2.0 (Etalab)
         columns:
           - name: code_insee_region
+            description: Code Insee de la région, clé des messages du topic.
             data_tests:
               - not_null
           - name: date_heure
+            description: Début du quart d'heure, en UTC.
             data_tests:
               - not_null
+          - name: consommation
+            description: Consommation de la région, en MW.
           # La règle de dédoublonnage repose sur ces deux colonnes.
           - name: date_reception
+            description: Heure d'écriture de la ligne par le consommateur.
             data_tests:
               - not_null
           - name: offset_kafka
+            description: Position du message dans sa partition du topic, avec partition_kafka.
             data_tests:
               - not_null
       - name: registre
         identifier: bronze.registre
+        description: >-
+          Registre national des installations de production et de stockage d'électricité, agrégé
+          sous le seuil de confidentialité : une ligne par installation, ou par regroupement de
+          petites installations d'une commune.
+        config:
+          meta:
+            owner: IngenierieDonnees
+            openmetadata:
+              tags: [Sensibilite.Publique]
+              customProperties:
+                source: "ODRE, jeu registre-national-installation-production-stockage-electricite-agrege : https://odre.opendatasoft.com/explore/dataset/registre-national-installation-production-stockage-electricite-agrege/"
+                frequenceCollecte: Ponctuelle
+                licence: Licence Ouverte 2.0 (Etalab)
+        columns:
+          - name: codeinseecommune
+            description: Code Insee de la commune de l'installation.
+          - name: codefiliere
+            description: Filière de production, rapprochée des filières d'éCO2mix en Silver.
+          - name: puismaxinstallee
+            description: Puissance maximale installée, en kW.
+          - name: nbinstallations
+            description: Nombre d'installations de la ligne (plus d'une pour un regroupement).
+          - name: datemiseenservice
+            description: Date de mise en service.

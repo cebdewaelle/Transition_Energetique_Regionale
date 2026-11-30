@@ -10,6 +10,14 @@ vars:
 
 models:
   transition_energetique_regionale:
+    # Métadonnées reprises par le catalogue (OpenMetadata) : propriétaire, sensibilité, fréquence.
+    +meta:
+      owner: IngenierieDonnees
+      openmetadata:
+        tags: [Sensibilite.Interne]
+        customProperties:
+          source: "Projet dbt : transformation des tables Bronze"
+          frequenceCollecte: Calculée
     silver:
       +schema: silver
       +materialized: table

@@ -1,10 +1,13 @@
 #!/bin/sh
 #
-# Utilisateur RustFS en lecture seule pour ClickHouse, par l'API d'administration de RustFS
-# (requêtes signées en SigV4 avec la clé d'administration) :
+# Utilisateurs RustFS en lecture seule (ClickHouse, OpenMetadata), par l'API d'administration
+# de RustFS (requêtes signées en SigV4 avec la clé d'administration) :
 # https://docs.rustfs.com/en/security-compliance/iam/policies
 #
-# Idempotent : les trois appels créent ou remplacent l'objet visé.
+# La politique est rattachée au groupe lecture-lac, et non aux utilisateurs : un nouveau
+# lecteur n'a qu'à rejoindre le groupe.
+#
+# Idempotent : chaque appel crée ou remplace l'objet visé.
 #
 set -e
 
@@ -17,9 +20,11 @@ appel() {
     -X "$1" -H 'Content-Type: application/json' ${3:+--data "$3"} "$API/$2"
 }
 
-echo "Utilisateur $RUSTFS_CLICKHOUSE_ACCESS_KEY..."
+echo "Utilisateurs $RUSTFS_CLICKHOUSE_ACCESS_KEY et $RUSTFS_OPENMETADATA_ACCESS_KEY..."
 appel PUT "add-user?accessKey=$RUSTFS_CLICKHOUSE_ACCESS_KEY" \
   "{\"secretKey\": \"$RUSTFS_CLICKHOUSE_SECRET_KEY\", \"status\": \"enabled\"}"
+appel PUT "add-user?accessKey=$RUSTFS_OPENMETADATA_ACCESS_KEY" \
+  "{\"secretKey\": \"$RUSTFS_OPENMETADATA_SECRET_KEY\", \"status\": \"enabled\"}"
 
 # La politique readonly intégrée ne permet pas de lister le bucket : politique sur mesure.
 echo "Politique lecture-lakehouse..."
@@ -30,7 +35,13 @@ appel PUT "add-canned-policy?name=lecture-lakehouse" "{
     {\"Effect\": \"Allow\", \"Action\": [\"s3:GetObject\"], \"Resource\": [\"arn:aws:s3:::$BUCKET_NAME/*\"]}
   ]}"
 
-echo "Rattachement de la politique..."
-appel PUT "set-user-or-group-policy?policyName=lecture-lakehouse&userOrGroup=$RUSTFS_CLICKHOUSE_ACCESS_KEY&isGroup=false"
+echo "Groupe lecture-lac..."
+appel PUT "update-group-members" "{\"group\": \"lecture-lac\", \"isRemove\": false, \"groupStatus\": \"enabled\",
+  \"members\": [\"$RUSTFS_CLICKHOUSE_ACCESS_KEY\", \"$RUSTFS_OPENMETADATA_ACCESS_KEY\"]}"
+appel PUT "set-user-or-group-policy?policyName=lecture-lakehouse&userOrGroup=lecture-lac&isGroup=true"
+
+# Les versions précédentes rattachaient la politique directement à l'utilisateur de ClickHouse.
+echo "Retrait des politiques rattachées aux utilisateurs..."
+appel PUT "set-user-or-group-policy?policyName=&userOrGroup=$RUSTFS_CLICKHOUSE_ACCESS_KEY&isGroup=false"
 
 echo "Done."

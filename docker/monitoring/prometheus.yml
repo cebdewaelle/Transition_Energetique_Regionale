@@ -56,6 +56,8 @@ scrape_configs:
         labels: {service: redpanda-console}
       - targets: ["http://prefect-server:4200/api/health"]
         labels: {service: prefect}
+      - targets: ["http://om-server:8586/healthcheck"]
+        labels: {service: openmetadata}
     relabel_configs: &sonde
       - source_labels: [__address__]
         target_label: __param_target

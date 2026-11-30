@@ -1,0 +1,21 @@
+# Base de référence PostgreSQL : le référentiel (MERISE) et les comptes de l'API (schéma api).
+# Le rôle du catalogue lit le référentiel, mais seulement la structure du schéma api.
+source:
+  type: postgres
+  serviceName: referentiel-postgres
+  serviceConnection:
+    config:
+      type: Postgres
+      hostPort: localhost:5432
+      database: ${REFERENTIEL_DB}
+      username: ${REFERENTIEL_CATALOGUE_USER}
+      authType:
+        password: ${REFERENTIEL_CATALOGUE_PASSWORD}
+  sourceConfig:
+    config:
+      type: DatabaseMetadata
+      schemaFilterPattern:
+        includes: ["^public$", "^api$"]
+sink:
+  type: metadata-rest
+  config: {}

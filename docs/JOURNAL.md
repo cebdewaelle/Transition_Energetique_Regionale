@@ -1406,3 +1406,108 @@ l'administrateur de Polaris (E7, droits d'alimentation du lac).
 **Prochaine étape** : OpenMetadata par-dessus Polaris (catalogue et lignage).
 
 ------------------------------------------------------------------------------
+## 2026-11-30 (catalogue de données)
+
+**Objectif du jour** : installer un catalogue de données, le connecter au lac et y intégrer les
+métadonnées de chaque source (E7).
+
+**Fait** :
+- **OpenMetadata 2.1.1**, dans un fichier compose à part (`docker-compose.catalogue.yml`), démarré
+  avec le reste du stack grâce à `COMPOSE_FILE`. Cinq services : base PostgreSQL, Elasticsearch,
+  migration du schéma, serveur, et la génération d'une paire de clés propre à l'installation.
+  **Sans Airflow** : les connecteurs sont lancés par Prefect.
+- **Huit étapes de catalogage**, décrites par des fichiers versionnés sans aucun secret
+  (`docker/openmetadata/connecteurs/`) :
+
+  | Étape | Ce qu'elle apporte au catalogue |
+  |---|---|
+  | ClickHouse | Bronze (les tables Iceberg de Polaris), Silver, Gold et marts |
+  | dbt | lignage de Bronze jusqu'aux marts, descriptions, propriétaires, tags, 168 résultats de tests |
+  | Profil | nombre de lignes de chaque table et heure du passage |
+  | RustFS | le bucket et un conteneur par table Bronze |
+  | Redpanda | le topic, sa configuration et le schéma de ses messages |
+  | Prefect | les flows et leurs derniers passages |
+  | PostgreSQL | le référentiel et les comptes de l'API |
+  | Compléments | métadonnées des objets hors dbt, et lignage en amont de Bronze |
+
+- **Métadonnées de chaque source Bronze** dans `sources.yml` : description, propriétaire, source,
+  fréquence de collecte, licence, sensibilité et colonnes clés.
+  - Les modèles Silver, Gold et marts héritent de celles du projet dbt.
+  - Une classification **Sensibilité** (Publique, Interne, Personnelle) et trois propriétés
+    personnalisées (`source`, `frequenceCollecte`, `licence`) sont créées par la mise en place.
+- **Lignage de bout en bout** : flow Prefect → topic → Bronze → Silver → Gold → marts.
+- **Schéma des messages du topic** (30 champs) publié dans le registre de schémas de Redpanda.
+- **Droits dans le catalogue**, donnés à deux équipes :
+  - « Ingénierie des données » modifie descriptions et tags, mais ne supprime rien ;
+  - « Analyse » est en lecture seule, et ne voit pas le contenu des tables marquées
+    `Personnelle` (échantillons, profil). Seule `api.utilisateur`, les comptes de l'API, l'est.
+- **Comptes techniques en lecture seule** pour le catalogue : ClickHouse (rôle `catalogage`),
+  RustFS (groupe `lecture-lac`) et PostgreSQL (structure du schéma `api`, sans son contenu).
+- **Mise à jour automatique** :
+  - passage complet chaque jour, et après chaque flow météo (planifié sans être attendu) ;
+  - profil des tables toutes les heures, pour suivre le flux temps réel.
+
+  Le flow `pipeline-catalogue` est suivi par la supervision, comme les autres.
+- **Supervision** : OpenMetadata a sa sonde de santé (13 cibles).
+- **Tests** :
+  - 295 tests Python, dont 62 ajoutés : configurations, lancement, compléments, droits,
+    métadonnées de chaque source, schéma du topic. Quatre interrogent le vrai catalogue ;
+  - 23 cas dans la matrice des accès aux sources (10 de plus) ;
+  - `dbt build` inchangé : 181 réussites, 2 avertissements connus.
+
+**Décisions prises** :
+- **OpenMetadata plutôt qu'Apache Atlas ou DataHub** :
+  - Atlas est centré sur l'écosystème Hadoop, sans connecteur pour ClickHouse, dbt ou Prefect ;
+  - DataHub a un connecteur Iceberg REST direct, mais demande Kafka, un registre de schémas et
+    davantage de mémoire ;
+  - OpenMetadata a moins de composants, intègre le profilage et la qualité des données, et
+    conditionne ses politiques par la sensibilité.
+- **Prefect plutôt que l'Airflow d'OpenMetadata** : un seul orchestrateur pour les données et le
+  catalogue, et des configurations de connecteurs versionnées au lieu d'être stockées dans la
+  base d'OpenMetadata.
+- **Le client d'OpenMetadata dans un environnement isolé (uvx)** : ses dépendances (Kubernetes,
+  boto3, clients Azure…) ne touchent pas celles du projet. boto3 reste écarté du projet lui-même.
+- **Les métadonnées des tables dans les fichiers YAML de dbt** (`meta.openmetadata`), versionnées
+  avec les modèles, plutôt que saisies dans l'interface.
+- **Une paire de clés propre à l'installation** pour signer les jetons : celle livrée dans l'image
+  est publique, et permettrait de forger un jeton d'administrateur.
+- **Profil des tables sans métriques par colonne** : le nombre de lignes suffit à dater la
+  dernière alimentation, sans relire les 2,8 millions de lignes d'éCO2mix à chaque passage.
+
+**Difficultés rencontrées** :
+- **Le connecteur Iceberg a disparu** d'OpenMetadata (absent des versions 1.13.4, 2.0.10 et
+  2.1.1) : les tables Iceberg passent désormais par un moteur de requêtes. Le catalogue lit donc Polaris à travers ClickHouse,
+  à condition que celui-ci expose les tables Iceberg dans ses tables système
+  (`show_data_lake_catalogs_in_system_tables`).
+- **Les noms de tables Bronze contiennent un point** (`bronze.registre` dans la base `polaris`) :
+  le connecteur dbt ne retrouve pas leurs colonnes. Leurs descriptions sont reportées par l'API.
+- **Plusieurs défauts du client 2.1.1**, contournés :
+  - une propriété à choix unique doit être une valeur simple, une liste est ignorée sans erreur ;
+  - le connecteur Prefect échoue sans chaîne d'authentification, même pour un serveur qui n'en
+    demande pas ;
+  - le schéma JSON du topic ne doit utiliser que des types simples.
+- **Le registre de schémas refuse une version non rétrocompatible** : la première version publiée,
+  erronée, a été supprimée avant la publication de la bonne.
+- **Un PUT sur une équipe remplace aussi ses membres** : la mise en place les conserve pour rester
+  idempotente.
+
+**Limites** :
+- **Le catalogue ne lit pas Polaris directement** : il voit les tables Bronze telles que ClickHouse
+  les expose. Les snapshots et l'historique d'Iceberg n'y apparaissent pas.
+- **Le profil horaire** date les alimentations à l'heure près, et non au lot près.
+- **Les droits du catalogue ne protègent que le catalogue** : ils ne remplacent pas les droits des
+  sources (ClickHouse, PostgreSQL), qui restent la vraie barrière.
+- **Version 2.1.1 récente** (24 novembre 2026) : en cas de défaut bloquant, la branche 2.0 (2.0.10)
+  sert de repli.
+
+**Références** :
+- OpenMetadata, déploiement Docker : https://docs.open-metadata.org/v2.0.x/quick-start/local-docker-deployment
+- OpenMetadata, tables Iceberg par les moteurs de requêtes : https://docs.open-metadata.org/v2.0.x/connectors/database/iceberg
+- OpenMetadata, connecteur ClickHouse : https://docs.open-metadata.org/v2.0.x/connectors/database/clickhouse
+- OpenMetadata, connecteur S3 : https://docs.open-metadata.org/v2.0.x/connectors/storage/s3
+- Redpanda, registre de schémas : https://docs.redpanda.com/current/manage/schema-reg/
+
+**Prochaine étape** : le cycle de vie des données (expiration des snapshots, compactage,
+suppression) et le registre des traitements (RGPD).
+
+------------------------------------------------------------------------------

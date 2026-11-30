@@ -1,0 +1,113 @@
+# Organisation du catalogue de données, appliquée par :
+#   uv run python -m transition_energetique_regionale.catalogue_donnees.mise_en_place
+# La mise en place est idempotente : la relancer applique les évolutions de ce fichier.
+#
+# Les métadonnées de chaque table (description, propriétaire, sensibilité, source, fréquence)
+# ne sont pas ici : elles sont dans les fichiers YAML de dbt, sous meta.openmetadata.
+
+classification:
+  name: Sensibilite
+  displayName: Sensibilité
+  description: >-
+    Niveau de sensibilité d'une donnée, qui détermine qui peut la consulter.
+    Un seul niveau par table ou par colonne.
+  tags:
+    - name: Publique
+      description: >-
+        Donnée ouverte (open data), republiée sans restriction dans le respect de sa licence.
+    - name: Interne
+      description: >-
+        Donnée produite par la plateforme (agrégats, indicateurs, contrôles) : diffusée à l'équipe,
+        et aux partenaires par l'API REST.
+    - name: Personnelle
+      description: >-
+        Donnée à caractère personnel au sens du RGPD : accès restreint au besoin, durée de
+        conservation limitée, droit à l'effacement.
+
+# Propriétés personnalisées des tables.
+proprietes:
+  - name: source
+    type: string
+    description: Fournisseur de la donnée et adresse du jeu de données d'origine.
+  - name: frequenceCollecte
+    displayName: Fréquence de collecte
+    type: enum
+    valeurs: [Temps réel, Quart d'heure, Quotidienne, Mensuelle, Annuelle, Ponctuelle, Calculée]
+    description: >-
+      Rythme d'alimentation de la table. « Calculée » : table construite par dbt à partir d'autres
+      tables, à chaque transformation.
+  - name: licence
+    type: string
+    description: Licence de réutilisation de la donnée d'origine.
+
+# Les droits sont donnés à des équipes, jamais à des personnes.
+politiques:
+  - name: SansDonneesPersonnelles
+    displayName: Sans données personnelles
+    description: >-
+      Refuse l'accès au contenu (échantillons, profil, requêtes) des tables marquées
+      Sensibilite.Personnelle. Les métadonnées restent visibles : l'analyste sait que la table
+      existe, sans en voir les valeurs.
+    regles:
+      - name: refuser-contenu-personnel
+        effect: deny
+        resources: [table]
+        operations: [ViewSampleData, ViewDataProfile, ViewQueries, ViewTests]
+        condition: matchAnyTag('Sensibilite.Personnelle')
+  - name: LectureSeule
+    displayName: Lecture seule
+    description: >-
+      Refuse toute modification des données décrites par le catalogue. Le rôle intégré
+      DataConsumer permet de modifier descriptions et tags : ce refus l'emporte sur lui.
+    regles:
+      - name: refuser-modification
+        effect: deny
+        resources: [table, topic, container, pipeline, database, databaseSchema, glossary, glossaryTerm]
+        operations: [EditAll, Create, Delete]
+  - name: SansSuppression
+    displayName: Sans suppression
+    description: >-
+      Refuse la suppression d'une entité du catalogue : elle n'appartient qu'aux connecteurs
+      (robot d'ingestion) et à l'administrateur.
+    regles:
+      - name: refuser-suppression
+        effect: deny
+        resources: [all]
+        operations: [Delete]
+
+roles:
+  - name: AnalysteRestreint
+    displayName: Analyste (restreint)
+    description: Consultation du catalogue en lecture seule, sans le contenu des données personnelles.
+    politiques: [SansDonneesPersonnelles, LectureSeule]
+  - name: IngenieurCatalogue
+    displayName: Ingénieur (catalogue)
+    description: Complète le rôle DataSteward en lui retirant la suppression d'entités.
+    politiques: [SansSuppression]
+
+equipes:
+  - name: IngenierieDonnees
+    displayName: Ingénierie des données
+    description: >-
+      Alimente et transforme le lac de données. Propriétaire (data owner) de toutes les
+      tables du lac : elle tient à jour leurs descriptions, leurs tags et leurs propriétaires.
+    roles: [DataSteward, IngenieurCatalogue]
+  - name: Analyse
+    displayName: Analyse
+    description: >-
+      Exploite les datamarts. Consulte le catalogue en lecture seule, sans le contenu des
+      données personnelles.
+    roles: [DataConsumer, AnalysteRestreint]
+
+# Comptes de démonstration ; les mots de passe sont dans .env.
+utilisateurs:
+  - name: ingenieur.demo
+    displayName: Ingénieur de démonstration
+    email: ingenieur.demo@transition-energetique.local
+    equipe: IngenierieDonnees
+    mot_de_passe: OPENMETADATA_DEMO_INGENIEUR_PASSWORD
+  - name: analyste.demo
+    displayName: Analyste de démonstration
+    email: analyste.demo@transition-energetique.local
+    equipe: Analyse
+    mot_de_passe: OPENMETADATA_DEMO_ANALYSTE_PASSWORD
