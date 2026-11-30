@@ -1,0 +1,20 @@
+# Les flows Prefect et l'état de leurs derniers passages.
+source:
+  type: prefect
+  serviceName: orchestration-prefect
+  serviceConnection:
+    config:
+      type: Prefect
+      hostPort: http://localhost:4200
+      # Le serveur Prefect n'a pas d'authentification (accessible depuis la machine locale
+      # seulement) et ignore cet en-tête. Le connecteur 2.1.1 échoue pourtant sans authString
+      # ('str' object has no attribute 'get_secret_value') : une valeur factice le contourne.
+      authType:
+        authString: anonyme:sans-mot-de-passe
+  sourceConfig:
+    config:
+      type: PipelineMetadata
+      includeLineage: false
+sink:
+  type: metadata-rest
+  config: {}

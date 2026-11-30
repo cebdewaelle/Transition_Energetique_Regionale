@@ -1,0 +1,65 @@
+# Ce que les connecteurs n'apportent pas seuls, appliqué après eux (étape « complements ») :
+#   - les métadonnées des objets hors dbt (topic, tables de PostgreSQL) : celles des tables du
+#     lac sont dans les fichiers YAML de dbt ;
+#   - les liens de lignage en amont de Bronze, que dbt ignore.
+# Une description ou un propriétaire déjà présents sont remplacés : ce fichier fait foi.
+
+entites:
+  - type: topic
+    nom: flux-redpanda.eco2mix-temps-reel
+    description: >-
+      Flux temps réel d'éCO2mix : un message JSON par région et par quart d'heure, avec le code de
+      la région pour clé (l'ordre des relevés d'une région est conservé dans sa partition).
+      Rétention de 7 jours : au-delà, l'historique est dans bronze.eco2mix_temps_reel.
+    proprietaire: IngenierieDonnees
+    tags: [Sensibilite.Publique]
+  - type: table
+    nom: referentiel-postgres.referentiel.public.region
+    description: Régions métropolitaines couvertes par éCO2mix (modèle MERISE du référentiel).
+    proprietaire: IngenierieDonnees
+    tags: [Sensibilite.Publique]
+    proprietes: {source: "Code officiel géographique de l'Insee", frequenceCollecte: Ponctuelle, licence: Licence Ouverte 2.0 (Etalab)}
+  - type: table
+    nom: referentiel-postgres.referentiel.public.departement
+    proprietaire: IngenierieDonnees
+    tags: [Sensibilite.Publique]
+    proprietes: {source: "API Géo : https://geo.api.gouv.fr", frequenceCollecte: Ponctuelle, licence: Licence Ouverte 2.0 (Etalab)}
+  - type: table
+    nom: referentiel-postgres.referentiel.public.filiere
+    proprietaire: IngenierieDonnees
+    tags: [Sensibilite.Interne]
+    proprietes: {source: Définie par le projet, frequenceCollecte: Ponctuelle}
+  - type: table
+    nom: referentiel-postgres.referentiel.public.variable_meteo
+    proprietaire: IngenierieDonnees
+    tags: [Sensibilite.Interne]
+    proprietes: {source: Définie par le projet, frequenceCollecte: Ponctuelle}
+  - type: table
+    nom: referentiel-postgres.referentiel.api.utilisateur
+    description: >-
+      Comptes de l'API REST : identifiant, hachage Argon2 du mot de passe et profil. Seule donnée
+      personnelle du projet (l'identifiant désigne une personne). Lue par l'API seulement : le
+      catalogue n'en voit que la structure.
+    proprietaire: IngenierieDonnees
+    tags: [Sensibilite.Personnelle]
+    proprietes: {source: "Comptes créés par l'administrateur de l'API", frequenceCollecte: Ponctuelle}
+    colonnes:
+      identifiant: [Sensibilite.Personnelle]
+      hash_mot_de_passe: [Sensibilite.Personnelle]
+
+liens:
+  - de: {type: pipeline, nom: orchestration-prefect.pipeline-temps-reel}
+    vers: {type: topic, nom: flux-redpanda.eco2mix-temps-reel}
+    description: >-
+      Le producteur, lancé par Prefect tous les quarts d'heure, publie les relevés des 3 dernières
+      heures de l'API éCO2mix temps réel.
+  - de: {type: topic, nom: flux-redpanda.eco2mix-temps-reel}
+    vers: {type: table, nom: 'lakehouse-clickhouse.default.polaris."bronze.eco2mix_temps_reel"'}
+    description: >-
+      Le consommateur (groupe ecriture-bronze) écrit les messages par lots de 500, ou toutes les
+      60 secondes, et ne valide sa position qu'après l'écriture (au moins une fois).
+  - de: {type: pipeline, nom: orchestration-prefect.pipeline-meteo}
+    vers: {type: table, nom: 'lakehouse-clickhouse.default.polaris."bronze.meteo_horaire"'}
+    description: >-
+      Le flow mensuel lit le mois écoulé de l'API Open-Meteo pour chaque département, puis lance
+      dbt build.

@@ -1,0 +1,29 @@
+# Profil des tables : nombre de lignes et de colonnes à chaque passage, ce qui date la dernière
+# alimentation de chaque table dans le catalogue. Les métriques par colonne (min, max, valeurs
+# nulles…) ne sont pas calculées : elles relireraient les 2,8 millions de lignes d'éCO2mix.
+source:
+  type: clickhouse
+  serviceName: lakehouse-clickhouse
+  serviceConnection:
+    config:
+      type: Clickhouse
+      scheme: clickhouse+http
+      hostPort: localhost:8123
+      username: ${CLICKHOUSE_OPENMETADATA_USER}
+      password: ${CLICKHOUSE_OPENMETADATA_PASSWORD}
+  sourceConfig:
+    config:
+      type: Profiler
+      computeTableMetrics: true
+      computeColumnMetrics: false
+      includeViews: false
+      schemaFilterPattern:
+        includes: ["^polaris$", "^silver$", "^gold$"]
+      tableFilterPattern:
+        excludes: ["sentinelle_controle"]
+processor:
+  type: orm-profiler
+  config: {}
+sink:
+  type: metadata-rest
+  config: {}

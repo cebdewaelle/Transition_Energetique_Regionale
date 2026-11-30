@@ -1,0 +1,22 @@
+# Le stockage lui-même : le bucket du lac, et un conteneur par table Bronze (fichiers Parquet de
+# ses données), décrit par le manifeste généré à partir du contenu du bucket.
+source:
+  type: s3
+  serviceName: lakehouse-rustfs
+  serviceConnection:
+    config:
+      type: S3
+      awsConfig:
+        awsAccessKeyId: ${RUSTFS_OPENMETADATA_ACCESS_KEY}
+        awsSecretAccessKey: ${RUSTFS_OPENMETADATA_SECRET_KEY}
+        awsRegion: ${AWS_REGION}
+        endPointURL: http://localhost:9000
+      bucketNames: ["${BUCKET_NAME}"]
+  sourceConfig:
+    config:
+      type: StorageMetadata
+      storageMetadataConfigSource:
+        manifestFilePath: ${MANIFESTE_STOCKAGE}
+sink:
+  type: metadata-rest
+  config: {}

@@ -257,6 +257,8 @@ services:
     ports:
       # Pour les scripts Python de l'hôte, sur la machine locale seulement.
       - "127.0.0.1:19092:19092"
+      # Registre de schémas : le schéma des messages, lu par le catalogue de données.
+      - "127.0.0.1:18081:8081"
     volumes:
       - redpanda-data:/var/lib/redpanda/data
     healthcheck:

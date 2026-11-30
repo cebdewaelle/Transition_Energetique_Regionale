@@ -22,6 +22,7 @@ dependencies = [
     "pyjwt>=2.15.1",
     "python-dotenv>=1.2.4",
     "python-multipart>=0.0.34",
+    "pyyaml>=6.0.3",
     "requests>=2.34.2",
     "uvicorn>=0.54.0",
 ]

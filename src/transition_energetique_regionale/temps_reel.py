@@ -38,3 +38,28 @@ SCHEMA = pa.schema(
         ("offset_kafka", pa.int64()),
     ]
 )
+
+
+def schema_message() -> dict:
+    """Schéma JSON des messages du topic, publié dans le registre de schémas de Redpanda.
+
+    Il documente le contrat entre le producteur et le consommateur, et le catalogue de données
+    le reprend pour décrire le topic. Hors champs obligatoires, une valeur peut être nulle
+    (quart d'heure non encore mesuré pour une filière) : le catalogue ne lit pas les types
+    multiples comme ["integer", "null"], la nullité est donc indiquée dans la description.
+    """
+    proprietes = {champ: {"type": "string", "description": "Texte, peut être nul"} for champ in CHAMPS_TEXTE}
+    proprietes |= {champ: {"type": "integer", "description": "En MW, peut être nul"} for champ in CHAMPS_ENTIERS}
+    proprietes |= {champ: {"type": "number", "description": "En %, peut être nul"} for champ in CHAMPS_DECIMAUX}
+    proprietes["code_insee_region"] = {"type": "string", "description": "Code Insee de la région (clé du message)"}
+    proprietes["date_heure"] = {"type": "string", "format": "date-time", "description": "Début du quart d'heure"}
+    proprietes["date_publication"] = {"type": "string", "format": "date-time",
+                                      "description": "Heure de publication par le producteur"}
+    return {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "Relevé éCO2mix temps réel",
+        "description": "Un relevé d'une région pour un quart d'heure, publié par le producteur.",
+        "type": "object",
+        "properties": proprietes,
+        "required": ["code_insee_region", "date_heure", "consommation", "date_publication"],
+    }

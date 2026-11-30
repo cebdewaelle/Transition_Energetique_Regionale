@@ -1,0 +1,18 @@
+# Le topic du flux temps réel, sa configuration et le schéma de ses messages.
+source:
+  type: redpanda
+  serviceName: flux-redpanda
+  serviceConnection:
+    config:
+      type: Redpanda
+      bootstrapServers: localhost:19092
+      schemaRegistryURL: http://localhost:18081
+  sourceConfig:
+    config:
+      type: MessagingMetadata
+      generateSampleData: false
+      topicFilterPattern:
+        excludes: ["^_"]
+sink:
+  type: metadata-rest
+  config: {}

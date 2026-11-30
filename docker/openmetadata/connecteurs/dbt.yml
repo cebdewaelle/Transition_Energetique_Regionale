@@ -1,0 +1,20 @@
+# Projet dbt : lignage Bronze → Silver → Gold → marts, descriptions, propriétaires, tags et
+# propriétés personnalisées (meta.openmetadata), et résultats des tests.
+# Les fichiers sont ceux du dernier dbt build (run_results.json) et de dbt docs generate.
+source:
+  type: dbt
+  serviceName: lakehouse-clickhouse
+  sourceConfig:
+    config:
+      type: DBT
+      dbtUpdateDescriptions: true
+      dbtUpdateOwners: true
+      includeTags: true
+      dbtConfigSource:
+        dbtConfigType: local
+        dbtManifestFilePath: ${DOSSIER_DBT}/target/manifest.json
+        dbtCatalogFilePath: ${DOSSIER_DBT}/target/catalog.json
+        dbtRunResultsFilePath: ${DOSSIER_DBT}/target/run_results.json
+sink:
+  type: metadata-rest
+  config: {}

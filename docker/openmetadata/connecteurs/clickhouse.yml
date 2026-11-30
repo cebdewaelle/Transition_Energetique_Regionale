@@ -1,0 +1,25 @@
+# Tables de ClickHouse : Bronze (les tables Iceberg de Polaris, base polaris), Silver, Gold et
+# marts. Le profil de l'utilisateur rend visibles les tables Iceberg dans system.tables.
+source:
+  type: clickhouse
+  serviceName: lakehouse-clickhouse
+  serviceConnection:
+    config:
+      type: Clickhouse
+      scheme: clickhouse+http
+      hostPort: localhost:8123
+      username: ${CLICKHOUSE_OPENMETADATA_USER}
+      password: ${CLICKHOUSE_OPENMETADATA_PASSWORD}
+  sourceConfig:
+    config:
+      type: DatabaseMetadata
+      includeViews: true
+      markDeletedTables: true
+      schemaFilterPattern:
+        includes: ["^polaris$", "^silver$", "^gold$", "^marts$"]
+      tableFilterPattern:
+        # Table témoin des tests d'accès, sans données.
+        excludes: ["sentinelle_controle"]
+sink:
+  type: metadata-rest
+  config: {}
