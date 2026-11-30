@@ -8,7 +8,7 @@ from bs4 import BeautifulSoup
 from dotenv import load_dotenv
 from pyiceberg.expressions import In
 
-from transition_energetique_regionale.catalogue import charger_catalogue
+from transition_energetique_regionale.catalogue import charger_catalogue, verifier_namespace
 from transition_energetique_regionale.odre import creer_session
 
 journal = logging.getLogger(__name__)
@@ -251,7 +251,7 @@ def ecrire_table(lignes: list[dict], source: str) -> None:
     annees = sorted({ligne["annee"] for ligne in lignes})
 
     catalogue = charger_catalogue()
-    catalogue.create_namespace_if_not_exists("bronze")
+    verifier_namespace(catalogue, "bronze")
     table = catalogue.create_table_if_not_exists("bronze.ref_jours_feries", schema=SCHEMA)
     table.overwrite(donnees, overwrite_filter=In("annee", annees))
 

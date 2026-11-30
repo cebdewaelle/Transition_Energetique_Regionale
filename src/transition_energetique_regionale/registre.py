@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from transition_energetique_regionale.catalogue import charger_catalogue
+from transition_energetique_regionale.catalogue import charger_catalogue, verifier_namespace
 from transition_energetique_regionale.departements import CODES_REGIONS
 from transition_energetique_regionale.odre import telecharger_export, lire_export
 import pyarrow as pa
@@ -35,7 +35,7 @@ def ecrire_table(donnees: pa.Table) -> None:
         donnees (pa.Table): Les données de l'export.
     """
     catalogue = charger_catalogue()
-    catalogue.create_namespace_if_not_exists("bronze")
+    verifier_namespace(catalogue, "bronze")
     table = catalogue.create_table_if_not_exists(
         "bronze.registre", schema=donnees.schema
     )

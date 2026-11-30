@@ -256,7 +256,8 @@ def test_ouvrir_table_partitionne_par_mois_une_table_sans_partition(monkeypatch)
 
     assert open_meteo.ouvrir_table() is table
 
-    catalogue.create_namespace_if_not_exists.assert_called_once_with("bronze")
+    catalogue.namespace_exists.assert_called_once_with("bronze")
+    catalogue.create_namespace_if_not_exists.assert_not_called()
     assert catalogue.create_table_if_not_exists.call_args.args[0] == (
         "bronze.meteo_horaire"
     )
