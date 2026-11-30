@@ -1,0 +1,95 @@
+groups:
+  - name: services
+    rules:
+      - alert: ServiceIndisponible
+        expr: probe_success == 0
+        for: 1m
+        labels:
+          gravite: critique
+        annotations:
+          resume: "Le service {{ $labels.service }} ne répond plus"
+          description: "La page de santé de {{ $labels.service }} ({{ $labels.instance }}) ne répond plus depuis plus d'une minute."
+
+      - alert: CibleInjoignable
+        expr: up{job=~"machine|redpanda|polaris|pushgateway"} == 0
+        for: 2m
+        labels:
+          gravite: critique
+        annotations:
+          resume: "Les métriques de {{ $labels.job }} ne sont plus collectées"
+          description: "Prometheus ne parvient plus à lire {{ $labels.instance }} depuis plus de 2 minutes."
+
+  - name: temps_reel
+    rules:
+      - alert: RetardConsommateur
+        expr: >
+          sum(redpanda_kafka_max_offset{redpanda_topic="eco2mix-temps-reel"})
+          - sum(redpanda_kafka_consumer_group_committed_offset{redpanda_group="ecriture-bronze", redpanda_topic="eco2mix-temps-reel"})
+          > 500
+        for: 10m
+        labels:
+          gravite: avertissement
+        annotations:
+          resume: "Le consommateur temps réel prend du retard"
+          description: "Plus de 500 messages attendent d'être écrits dans le lac depuis 10 minutes ({{ $value }} messages)."
+
+      # Le consommateur écrit chaque lot en moins d'une minute : un retard qui dure 20 minutes
+      # signifie qu'il ne tourne plus.
+      - alert: ConsommateurArrete
+        expr: >
+          sum(redpanda_kafka_max_offset{redpanda_topic="eco2mix-temps-reel"})
+          - sum(redpanda_kafka_consumer_group_committed_offset{redpanda_group="ecriture-bronze", redpanda_topic="eco2mix-temps-reel"})
+          > 0
+        for: 20m
+        labels:
+          gravite: critique
+        annotations:
+          resume: "Le consommateur temps réel est arrêté"
+          description: "Des messages attendent depuis 20 minutes sans être écrits : le consommateur ne tourne plus."
+
+  - name: traitements
+    rules:
+      - alert: TraitementBatchEnEchec
+        expr: pipeline_dernier_statut == 0
+        labels:
+          gravite: critique
+        annotations:
+          resume: "Le dernier passage du flow {{ $labels.job }} a échoué"
+          description: "Voir l'interface de Prefect (http://localhost:4200) pour le détail de l'erreur."
+
+      - alert: TempsReelInterrompu
+        expr: time() - pipeline_derniere_reussite_timestamp_seconds{job="pipeline-temps-reel"} > 3600
+        labels:
+          gravite: critique
+        annotations:
+          resume: "Aucun passage réussi du producteur temps réel depuis une heure"
+          description: "Le producteur passe normalement tous les quarts d'heure : vérifier que Prefect tourne."
+
+  - name: machine
+    rules:
+      - alert: EspaceDisqueFaible
+        expr: node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"} < 0.10
+        for: 5m
+        labels:
+          gravite: avertissement
+        annotations:
+          resume: "Moins de 10 % d'espace disque libre"
+          description: "Il reste {{ $value | humanizePercentage }} d'espace libre sur le disque du lac."
+
+      - alert: MemoireFaible
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.10
+        for: 5m
+        labels:
+          gravite: avertissement
+        annotations:
+          resume: "Moins de 10 % de mémoire disponible"
+          description: "Il reste {{ $value | humanizePercentage }} de mémoire disponible."
+
+      - alert: CpuSature
+        expr: 1 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m])) > 0.90
+        for: 15m
+        labels:
+          gravite: avertissement
+        annotations:
+          resume: "Processeur occupé à plus de 90 %"
+          description: "Le processeur est occupé à {{ $value | humanizePercentage }} depuis 15 minutes."

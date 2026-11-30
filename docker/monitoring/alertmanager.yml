@@ -1,0 +1,21 @@
+# Notifications par e-mail, reçues par Mailpit (boîte locale, interface sur http://localhost:8025) :
+# rien ne sort de la machine.
+global:
+  smtp_smarthost: mailpit:1025
+  smtp_from: alertes@transition-energetique.local
+  smtp_require_tls: false
+
+route:
+  receiver: equipe-data
+  group_by: [alertname, service]
+  group_wait: 10s
+  group_interval: 1m
+  repeat_interval: 4h
+
+receivers:
+  - name: equipe-data
+    email_configs:
+      - to: equipe-data@transition-energetique.local
+        send_resolved: true
+        headers:
+          Subject: '[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }} {{ .CommonLabels.service }}'
