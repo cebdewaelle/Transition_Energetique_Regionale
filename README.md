@@ -84,7 +84,7 @@ Les données se trouvent ici :
 
 - [éCO2mix régional, consolidé et définitif (ODRE)](https://odre.opendatasoft.com/explore/dataset/eco2mix-regional-cons-def/)
 - [éCO2mix régional, temps réel (ODRE)](https://odre.opendatasoft.com/explore/dataset/eco2mix-regional-tr/)
-- [Registre national des installations de production et de stockage d'électricité (ODRE)](https://odre.opendatasoft.com/explore/dataset/registre-national-installation-production-stockage-electricite-agrege-311225/)
+- [Registre national des installations de production et de stockage d'électricité, dernière version (ODRE)](https://odre.opendatasoft.com/explore/dataset/registre-national-installation-production-stockage-electricite-agrege/)
 - [Open-Meteo, API météo historique (gratuit, sans clé API)](https://open-meteo.com/en/docs/historical-weather-api)
 - [Agence ORE](https://portail.agenceore.fr/pages/explore) (consommation par secteur, pour une future version)
 - [Hub'Eau, API hydrométrie](https://hubeau.eaufrance.fr/page/api-hydrometrie) (débits des rivières, pour une future version)

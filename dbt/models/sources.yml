@@ -25,3 +25,18 @@ sources:
           - name: population
             data_tests:
               - not_null
+      - name: eco2mix_regional
+        identifier: bronze.eco2mix_regional
+        columns:
+          - name: code_insee_region
+            data_tests:
+              - not_null
+          - name: date_heure
+            data_tests:
+              - not_null
+          # La règle de dédoublonnage repose sur cette colonne.
+          - name: heure
+            data_tests:
+              - not_null
+      - name: registre
+        identifier: bronze.registre

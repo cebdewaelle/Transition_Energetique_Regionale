@@ -598,3 +598,361 @@ stack complet.
 sur la même période que la météo.
 
 ------------------------------------------------------------------------------
+## 2026-11-05
+
+**Objectif du jour** : étape 7, ingestion d'éCO2mix régional en Bronze.
+
+**Fait** :
+- **Script `eco2mix.py`** : téléchargement de l'export complet, contrôle, puis
+  écriture dans `bronze.eco2mix_regional`, partitionnée par mois sur `date_heure`.
+- **Chargement validé dans ClickHouse** : 2 874 816 lignes, 12 régions et 165
+  partitions, de fin décembre 2012 à fin août 2026 (UTC). Après deux relances, le
+  nombre de lignes reste le même.
+- **Contrôles avant écriture** : nombre minimal de lignes, liste des 12 régions et
+  même nombre de lignes pour chaque région.
+- **21 tests Python ajoutés**, soit 100 au total : téléchargement interrompu,
+  fichier tronqué, région manquante ou incomplète, partitionnement et écriture.
+
+**Décisions prises** :
+- **Tout l'historique en Bronze** : les indicateurs porteront ensuite sur la période
+  commune avec la météo, de janvier 2024 à août 2026. Septembre et octobre 2026 ne
+  sont pas encore dans l'export et restent de côté.
+- **Remplacement complet à chaque chargement** : la source peut corriger le passé.
+  Le coût reste faible, environ 75 Mo par chargement.
+- **Pas d'archive des fichiers bruts avec boto3** : les snapshots Iceberg conservent
+  les versions précédentes, ce qui évite de maintenir un second stockage.
+- **Pas de schéma écrit à la main** : le Parquet contient déjà ses colonnes et leurs
+  types. Les données restent brutes, seule `date_extraction` est ajoutée.
+
+**Difficultés rencontrées** :
+- **Changements d'heure dans éCO2mix, vérifiés sur tout l'historique** : la
+  vérification annoncée à l'étape 3 confirme les 336 doublons de mars (12 régions,
+  14 printemps, 2 demi-heures) et les 156 trous d'1 h 30 en octobre (12 régions,
+  13 automnes). En revanche, les doublons ne sont pas toujours identiques : la
+  consommation diffère dans 121 cas sur 336, avec jusqu'à 648 MW d'écart. La ligne
+  de 02:30, une heure locale qui n'existe pas, recopie le plus souvent celle de
+  01:30. J'en déduis qu'il faut garder en Silver la ligne dont l'heure locale est
+  la plus tardive : un `DISTINCT` ne suffit pas.
+- **Téléchargement lent et sans reprise** : environ 8 minutes pour 93 Mo. Un premier
+  essai avec un délai global s'est arrêté à 74 Mo, et le serveur refuse de reprendre
+  un téléchargement commencé. Le délai porte donc sur chaque attente de données, et
+  le fichier n'est mis en place qu'une fois complet.
+
+**Limites** :
+- **Valeurs à traiter en Silver** : `eolien` est en texte, avec 108 valeurs `-` et
+  12 `ND`, et `column_30` est entièrement vide. La consommation manque sur 24 lignes, à minuit
+  les 1er janvier 2013 et 2026.
+- **Les trous d'octobre restent des trous** : ces demi-heures n'existent pas dans la
+  source.
+- **Ingestion lancée à la main** : elle n'est pas encore dans le flow Prefect.
+
+**Références** :
+- [éCO2mix régional, consolidé et définitif (ODRE)](https://odre.opendatasoft.com/explore/dataset/eco2mix-regional-cons-def/)
+
+**Prochaine étape** : modèle Silver d'éCO2mix : dédoublonnage, conversion d'`eolien`
+et tests d'unicité et de continuité.
+
+------------------------------------------------------------------------------
+## 2026-11-05 (suite)
+
+**Objectif du jour** : modèle Silver d'éCO2mix.
+
+**Fait** :
+- **Modèle `silver.silver_eco2mix`** : 2 874 480 lignes, soit celles de Bronze moins
+  les 336 doublons, avec une ligne par région et par instant.
+- **Colonnes harmonisées** : `code_region` et `horodatage`, comme dans les autres
+  tables, pour simplifier les jointures. `date` et `heure` sont retirées, car elles
+  sont trompeuses aux changements d'heure, ainsi que `column_30`, qui est vide.
+- **`eolien` converti en nombre** : les valeurs `-` et `ND` deviennent vides.
+- **16 tests dbt ajoutés**, soit 38 au total : unicité, règle de dédoublonnage,
+  continuité, complétude par mois, valeurs vides et plages de valeurs. J'ai vérifié
+  leur logique sur des cas anormaux : une ligne retirée crée bien un écart, et garder
+  la mauvaise ligne d'un doublon donne les 121 différences attendues.
+
+**Décisions prises** :
+- **`LIMIT 1 BY` pour dédoublonner** : il garde la ligne entière d'un coup, sans
+  répéter un `argMax` pour chaque colonne.
+- **Consommation à 0 passée à vide** : une seule ligne est concernée, en Île-de-France
+  le 23 août 2026, alors que les autres filières ont des valeurs normales. Elle aurait
+  provoqué une division par zéro dans le taux de couverture.
+- **Trous d'octobre conservés** : le test de continuité admet uniquement ceux du
+  dernier dimanche du mois.
+
+**Difficultés rencontrées** :
+- **Trop de partitions** : avec 165 mois d'historique, ClickHouse refuse l'insertion
+  (`Too many partitions for single INSERT block`, limite de 100). Silver est donc
+  partitionné par année, soit 15 partitions, alors que Bronze reste partitionné par mois.
+
+**Limites** :
+- **Valeurs conservées** : la production négative (solaire, éolien et hydraulique,
+  uniquement avant 2024) et un pic de bioénergies à 2 300 MW en Île-de-France en 2021,
+  hors de la période commune.
+- **Valeur à contrôler** : la Normandie descend à 383 MW le 13 avril 2024 vers 13 h UTC,
+  et reste sous 500 MW pendant 3 demi-heures. Rien ne prouve que c'est une erreur.
+- **Exceptions datées dans le test des valeurs vides** : le relevé de minuit de chaque
+  1er janvier et la ligne d'août 2026. Si la source corrige cette ligne, le test
+  continuera de passer.
+- **Le flow Prefect dépend maintenant de cette table** : son `dbt run` construit aussi
+  `silver_eco2mix`, alors que l'ingestion d'éCO2mix reste lancée à la main.
+
+**Prochaine étape** : registre national des installations, en Bronze.
+
+------------------------------------------------------------------------------
+## 2026-11-05 (fin de journée)
+
+**Objectif du jour** : ingestion du registre national des installations en Bronze.
+
+**Fait** :
+- **Script `registre.py`** : téléchargement, contrôle, puis écriture dans
+  `bronze.registre`. Chargé : 141 589 lignes et 21 régions, Corse et outre-mer compris.
+- **Module `odre.py`** : le téléchargement et la lecture des exports sont communs à
+  éCO2mix et au registre. `creer_session` y est aussi déplacée. L'ingestion d'éCO2mix
+  a été relancée après ce déplacement : le nombre de lignes reste le même.
+- **Tests réorganisés** : 107 tests Python, avec `test_odre.py` et `test_registre.py`.
+
+**Décisions prises** :
+- **Dernière version du registre plutôt que celle du 31/12/2025** : le parc est arrêté
+  au 31/08/2026, comme la fin de la période commune. L'adresse reste la même, mais le
+  contenu change à chaque mise à jour : les snapshots Iceberg gardent chaque version.
+- **Pas de partitionnement** : la table décrit l'état du parc à une date et reste de
+  petite taille.
+- **Contrôles adaptés au registre** : nombre minimal de lignes et présence des 12
+  régions. Le nombre de lignes par région varie normalement, et le registre contient
+  d'autres régions que celles du projet.
+
+**Constats à traiter en Silver et en Gold** :
+- **Lignes à exclure des pondérations** en métropole : 25 installations déraccordées
+  (152 MW), 31 sans puissance et 33 sans département (29 MW). `puismaxinstallee` est
+  en kW.
+- **Parc figé** : les installations de moins de 36 kW sont regroupées par commune, avec
+  une seule date, et représentent 1,26 million d'installations solaires. Reconstituer le
+  parc mois par mois serait peu fiable : je prévois des poids fixes, ce qui reste une
+  limite pour 2024.
+- **Hydraulique en Bretagne** : la production atteint 258 MW pour 34 MW de parc
+  hydraulique, alors que la filière « Energies Marines » compte 243 MW. J'en déduis
+  qu'éCO2mix y inclut l'usine marémotrice de la Rance : relier cette production aux
+  précipitations n'aurait pas de sens dans cette région.
+- **Solaire en Grand Est** : 3 824 MW le 30/06/2025, pour un parc de 2 980 MW un an plus
+  tard, alors que 99,9 % des valeurs de 2025 restent sous 2 148 MW. C'est très
+  probablement une erreur de la source, dans la période commune.
+
+**Limites** :
+- **Les valeurs existantes peuvent changer d'une version à l'autre** : les bioénergies
+  passent de 3,2 à 2,6 GW en métropole entre les deux versions comparées.
+- **Ingestion lancée à la main** : pas encore dans le flow Prefect, comme pour éCO2mix.
+
+**Références** :
+- [Registre national des installations, dernière version (ODRE)](https://odre.opendatasoft.com/explore/dataset/registre-national-installation-production-stockage-electricite-agrege/)
+
+**Prochaine étape** : modèle Silver du registre, puis météo régionale pondérée.
+
+------------------------------------------------------------------------------
+## 2026-11-06
+
+**Objectif du jour** : modèles Silver du registre, des poids par département et de la
+météo régionale pondérée.
+
+**Fait** :
+- **`silver.silver_registre`** : 138 149 lignes pour les 94 départements métropolitains.
+  Les lignes hors métropole, déraccordées (25), sans puissance (31) ou sans département
+  (33) sont exclues, et la puissance est convertie de kW en MW.
+- **`silver.silver_poids_departement`** : la part de chaque département dans sa région,
+  selon la population et la puissance solaire, éolienne et hydraulique installée.
+- **`silver.silver_meteo_regionale`** : 298 080 lignes, soit 12 régions × 24 840 heures, de
+  janvier 2024 à octobre 2026. Chaque variable est pondérée selon ce qu'elle doit expliquer :
+  la température par la population, le vent par l'éolien, le rayonnement par le solaire, les
+  précipitations et la neige par l'hydraulique.
+- **31 tests dbt ajoutés**, soit 69 au total : somme des poids égale à 1 dans chaque région,
+  aucun département manquant dans une moyenne, même nombre d'heures pour chaque région,
+  couverture des trois filières dans chaque région, plages de valeurs. Les tests de
+  complétude et de somme ont été vérifiés sur un département retiré et un poids faussé.
+
+**Décisions prises** :
+- **Une ligne du registre comme grain** : les 33 389 agrégats de moins de 36 kW n'ont pas
+  d'identifiant, et même dix colonnes ne suffisent pas à les distinguer. L'unicité est donc
+  testée sur le code EIC, seulement quand il existe.
+- **Toutes les filières conservées en Silver**, nucléaire et thermique compris : seules
+  trois filières servent aux pondérations, mais les autres restent disponibles.
+- **Agrégats suspects conservés** : 9 agrégats censés regrouper des installations de moins
+  de 36 kW affichent une moyenne bien supérieure. Six d'entre eux existent depuis 2020 ou
+  2022 avec une puissance presque stable : c'est un comportement constant de la source.
+  Le septième, à Goderville (76302), passe de 79 kW à 24,9 MW dans la seule
+  dernière version. Rien ne prouve l'erreur : les lignes restent, et un test d'avertissement
+  les signale à chaque exécution.
+- **DJU hors de ce modèle** : ils seront calculés par département à partir des
+  températures minimale et maximale du jour, puis pondérés par la population, en Gold.
+
+**Difficultés rencontrées** :
+- **Jointure sans correspondance** : sur ce serveur ClickHouse, une jointure externe sans
+  correspondance donne `NULL` et non `0`. Les puissances sont donc protégées par un
+  `coalesce`.
+
+**Limites** :
+- **Poids des agrégats suspects** : ils représentent 20,6 % du solaire de la Manche et
+  13,7 % de celui de la Seine-Maritime.
+- **Éolien en mer** : en Normandie, 75 % de la puissance éolienne est rattachée à la
+  Seine-Maritime, à cause du parc en mer de Fécamp. Le vent relevé au centre du
+  département représente mal le vent en mer.
+- **Bretagne** : les précipitations y sont pondérées par 34 MW d'hydraulique, alors que la
+  production hydraulique d'éCO2mix vient surtout de la Rance.
+
+**Prochaine étape** : modèle Gold en étoile, avec les DJU et le taux de couverture.
+
+------------------------------------------------------------------------------
+## 2026-11-30
+
+**Objectif du jour** : conception de la couche Gold et premières tables du modèle en
+étoile.
+
+**Fait** :
+- **Conception** : six besoins d'analyse repris du README, et une constellation de trois
+  tables de faits qui partagent leurs dimensions (bus matrix) : `fait_energie_horaire`
+  (une région, une heure UTC), `fait_energie_journaliere` (une région, un jour local) et
+  `fait_parc_installe` (une région, une filière, une version du registre).
+- **Dimensions** : `dim_region` (12 régions, avec leur population), `dim_date` (974 jours
+  locaux, avec saison et période de chauffe) et `dim_filiere`, chargée depuis un fichier
+  CSV versionné (seed dbt).
+- **`gold.fait_energie_horaire`** : 280 464 lignes, soit 12 régions × 23 372 heures. Chaque
+  heure regroupe les deux demi-heures d'éCO2mix, croisées avec la météo régionale.
+- **Période d'analyse en variables dbt** (`debut_periode`, `fin_periode`), en jours locaux.
+- **27 tests dbt ajoutés**, soit 96 au total.
+
+**Décisions prises** :
+- **Bottom-up (Kimball)** : un seul domaine, un faible volume et des besoins qui arrivent
+  sous forme d'hypothèses successives. Un modèle d'entreprise normalisé (top-down) n'apporte
+  rien ici.
+- **Filières en colonnes** dans les faits horaires : c'est le format d'éCO2mix, et le taux
+  de couverture reste un simple calcul par ligne. `dim_filiere` sert au parc installé.
+- **Clés naturelles** (code INSEE, date) : elles sont stables, et aucune dimension ne varie
+  dans le temps.
+- **Heure UTC pour les jointures, jour et heure locaux pour l'analyse** : la consommation
+  suit l'heure française.
+
+**Difficultés rencontrées** :
+- **Réconciliation avec RTE** : le taux de couverture recalculé, `100 × (éolien + solaire +
+  hydraulique + bioénergies) / consommation`, retrouve la somme des `tco_*` publiés par RTE
+  à moins de 0,1 point sur chaque demi-heure de l'historique. À l'heure, en revanche, un
+  rapport de moyennes ne vaut pas une moyenne de rapports : le contrôle se fait donc à la
+  demi-heure, en Silver.
+- **Heures aberrantes dans la source** : 15 heures où les deux demi-heures se contredisent.
+  Le 23 août 2026 à 16 h UTC, le Centre-Val de Loire affiche 12 354 MW de consommation, puis
+  1 505 MW la demi-heure suivante, au moment même où l'Île-de-France affiche 0. Le 13 avril
+  2024, des heures de huit régions sont touchées. Elles restent dans les faits et un test
+  d'avertissement les signale.
+
+**Limites** :
+- **Heures aberrantes** : elles faussent un maximum ou un taux de charge. Leur exclusion des
+  indicateurs reste à décider au moment des datamarts.
+- **Première heure de la période** : minuit le 1er janvier 2024 en heure locale manque, car la
+  météo commence à 00:00 UTC.
+
+**Prochaine étape** : `fait_energie_journaliere`, avec les DJU, puis le parc installé et les
+datamarts.
+
+------------------------------------------------------------------------------
+## 2026-11-30 (suite)
+
+**Objectif du jour** : table de faits journalière de la couche Gold.
+
+**Fait** :
+- **`gold.fait_energie_journaliere`** : 11 688 lignes, soit 12 régions × 974 jours locaux.
+  Elle regroupe l'énergie consommée et produite (en MWh), le taux de couverture par les
+  renouvelables, les températures minimale et maximale, les DJU et les précipitations.
+- **Contrôle de vraisemblance** : la consommation de 2025 vaut 443,8 TWh pour les 12
+  régions, soit l'ordre de grandeur de la consommation française hors Corse.
+- **Premier résultat** : la corrélation entre la consommation journalière et les DJU va de
+  0,72 (Provence-Alpes-Côte d'Azur) à 0,90 (Île-de-France, Normandie).
+- **15 tests dbt ajoutés**, soit 111 au total, dont une réconciliation entre les faits
+  journaliers et les faits horaires.
+
+**Décisions prises** :
+- **DJU calculés par département, puis pondérés par la population** : à cause du seuil à
+  0, la moyenne des DJU n'est pas le DJU de la température moyenne. Avec un département à
+  22 °C et un autre à 14 °C, la moyenne des DJU vaut 2, alors que le DJU de la température
+  moyenne (18 °C) vaut 0.
+- **Jour local (Europe/Paris)** pour les agrégats journaliers, comme pour les DJU publiés en
+  France.
+
+**Difficultés rencontrées** :
+- **Énergie sous-estimée les jours de demi-heure vide** : la première version calculait
+  l'énergie du jour par `sum(consommation) * 0.5`. Or `sum()` ignore les valeurs vides : le
+  1er janvier 2026 dans toutes les régions, et le 23 août 2026 en Île-de-France, le jour
+  perdait environ 2 % de son énergie. Le test de réconciliation avec les faits horaires l'a
+  détecté. L'énergie du jour est désormais la somme des moyennes horaires, avec la même
+  règle qu'à l'heure : une demi-heure vide prend la valeur de sa voisine.
+- **Colonnes après plusieurs jointures** : dans ClickHouse, un `select e.*` après plusieurs
+  jointures garde le préfixe dans le nom des colonnes (`e.code_region`). Chaque colonne de
+  sortie est donc nommée explicitement.
+
+**Limites** :
+- **Jours d'octobre** : les deux demi-heures absentes de la source manquent aussi à
+  l'énergie du jour, soit 2 demi-heures sur 50.
+- **Premier jour de la période** : le 1er janvier 2024 n'a que 23 heures de météo.
+
+**Prochaine étape** : `fait_parc_installe`, puis les datamarts.
+
+------------------------------------------------------------------------------
+## 2026-11-30 (fin de journée)
+
+**Objectif du jour** : table de faits du parc installé.
+
+**Fait** :
+- **`gold.fait_parc_installe`** : 91 lignes, une par région et par filière, pour la version
+  du registre chargée le 5 novembre. Elles totalisent 172 598 MW et 138 149 lignes du
+  registre, comme Silver.
+- **9 tests dbt ajoutés**, soit 120 au total, dont une réconciliation de la dernière version
+  avec `silver_registre`, filière par filière.
+
+**Décisions prises** :
+- **Table incrémentale** (stratégie `delete_insert`, clé région, filière et date de
+  chargement) : le registre est remplacé à chaque chargement en Bronze et en Silver. Ici,
+  chaque version s'ajoute aux précédentes, ce qui en fait une photo périodique du parc.
+  Elle permettra de suivre son évolution et de calculer un taux de charge avec le parc de
+  la bonne époque. Vérifié sur trois cas : premier chargement, relance le même jour (la
+  version du jour est remplacée, sans doublon) et version plus ancienne conservée (essai
+  avec une fausse version, supprimée ensuite).
+
+**Difficultés rencontrées** :
+- **Clé de tri et valeurs vides** : ClickHouse refuse une colonne `Nullable` dans une clé de
+  tri. `date_extraction` l'est en Silver, mais le test `not_null` garantit qu'elle n'est
+  jamais vide : elle passe donc par `assumeNotNull`, comme les autres clés.
+
+**Limites** :
+- **Une seule version pour l'instant** : l'historique du parc commence avec ce chargement.
+  Les versions annuelles plus anciennes du registre ne sont pas importées.
+
+**Prochaine étape** : datamarts (couverture mensuelle, consommation et DJU), avec la
+décision sur les heures aberrantes.
+
+------------------------------------------------------------------------------
+## 2026-11-30 (datamarts)
+
+**Objectif du jour** : premiers datamarts et décision sur les heures aberrantes.
+
+**Fait** :
+- **Colonne `est_suspecte`** dans `fait_energie_horaire` : vraie pour les 15 heures dont les
+  deux demi-heures se contredisent dans la source. Le test d'avertissement s'appuie sur
+  cette colonne, ce qui ne laisse qu'une définition d'une heure suspecte.
+- **`marts.mart_couverture_mensuelle`** (besoin B1) : 384 lignes, soit 12 régions × 32 mois.
+  Consommation et production en GWh, taux de couverture par les renouvelables, part de
+  chaque filière et nombre d'heures suspectes du mois. En 2025, la couverture va de 3 % en
+  Île-de-France à 58,4 % en Occitanie.
+- **`marts.mart_consommation_dju`** (besoin B2) : 11 688 lignes, soit 12 régions × 974 jours.
+  Consommation, consommation par habitant, DJU, températures, bioénergies et axes du
+  calendrier (week-end, saison, période de chauffe).
+- **14 tests dbt ajoutés**, soit 134 au total, dont une réconciliation de chaque datamart
+  avec sa table de faits.
+
+**Décisions prises** :
+- **Heures aberrantes conservées et signalées** : les exclure reposerait sur une
+  hypothèse. Elles sont marquées dans les faits et comptées dans le datamart mensuel, pour
+  qu'un analyste les voie sans lancer les tests.
+- **Datamarts en vues, dans un schéma `marts` séparé** : ils ne stockent rien de plus, et le
+  schéma séparé permettra de limiter l'accès des analystes aux seuls datamarts.
+- **Taux mensuels en rapports de sommes** : une moyenne de taux horaires donnerait trop de
+  poids aux heures de faible consommation.
+
+**Prochaine étape** : droits d'accès (rôle en lecture seule sur les datamarts, utilisateur
+technique pour dbt), puis la phase de test et la documentation d'E5.
+
+------------------------------------------------------------------------------

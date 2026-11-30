@@ -7,10 +7,9 @@ from dotenv import load_dotenv
 from pyiceberg.expressions import And, EqualTo, GreaterThanOrEqual, LessThan
 from pyiceberg.table import Table
 from pyiceberg.transforms import MonthTransform
-from requests.adapters import HTTPAdapter
-from urllib3.util import Retry
 
 from transition_energetique_regionale.catalogue import charger_catalogue
+from transition_energetique_regionale.odre import creer_session
 
 API_METEO = "https://archive-api.open-meteo.com/v1/archive"
 
@@ -51,23 +50,6 @@ SCHEMA = pa.schema(
         ("date_extraction", pa.date32()),
     ]
 )
-
-
-def creer_session() -> requests.Session:
-    """Crée la session HTTP, qui réessaie en cas de limite d'appels ou d'erreur serveur.
-
-    Returns:
-        requests.Session: La session à réutiliser pour tous les appels.
-    """
-    session = requests.Session()
-    reessais = Retry(
-        total=5,
-        backoff_factor=2,
-        status_forcelist=[429, 500, 502, 503, 504],
-        allowed_methods=["GET"],
-    )
-    session.mount("https://", HTTPAdapter(max_retries=reessais))
-    return session
 
 
 def recuperer_meteo(
