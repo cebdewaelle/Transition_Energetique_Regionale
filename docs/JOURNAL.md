@@ -1039,3 +1039,53 @@ RustFS dédiés).
 scraping, API).
 
 ------------------------------------------------------------------------------
+## 2026-11-30 (base de référence)
+
+**Objectif du jour** : base de référence PostgreSQL, modélisée avec MERISE, et son import.
+
+**Fait** :
+- **Modèle MERISE** : quatre entités (région, département, filière, variable météo) et deux
+  associations. Un département appartient à une seule région, et une variable météo explique
+  zéro, une ou plusieurs filières. Les deux associations deviennent des clés étrangères.
+- **Modèle physique** (`docker/postgres/referentiel.sql`) : clés primaires et étrangères,
+  contraintes `CHECK` (population positive, coordonnées en métropole, critère de pondération
+  connu), index sur la clé étrangère et description de chaque table.
+- **Création de la base** (`docker/postgres/create-referentiel.sh`) : la base `referentiel` et
+  deux rôles, `referentiel_import` en écriture et `referentiel_lecture` en lecture seule. Le
+  script est lancé par Postgres sur un volume vide et peut être relancé à la main. Il a été
+  vérifié sur un conteneur jetable, puis sur le stack réel.
+- **Import** (`referentiel.py`) : régions et départements depuis l'API Géo, variables météo
+  et filières depuis deux fichiers CSV versionnés. Résultat : 12 régions, 94 départements,
+  6 variables, 10 filières, et les mêmes comptes après une relance.
+- **13 tests Python ajoutés**, soit 120 au total. Deux d'entre eux tournent sur la vraie
+  base, dans une transaction annulée à la fin, et sont ignorés quand la base n'est pas
+  joignable.
+
+**Décisions prises** :
+- **PostgreSQL pour le référentiel** : il fait respecter les clés étrangères et les
+  contraintes, ce que ClickHouse ne fait pas, et il est déjà dans le stack.
+- **Import en une seule transaction**, avec `INSERT … ON CONFLICT DO UPDATE` dans l'ordre des
+  clés étrangères : une ligne refusée annule tout l'import, et une relance ne crée aucun
+  doublon.
+- **Port publié sur la machine locale seulement** (`127.0.0.1:5432`), pour les scripts
+  Python de l'hôte.
+- **Modèle physique hors de `/docker-entrypoint-initdb.d`** : Postgres y exécute aussi les
+  fichiers `.sql`, dans la base de Polaris.
+
+**Difficultés rencontrées** :
+- **Connexion à toutes les bases par défaut** : PostgreSQL accorde le droit `CONNECT` à
+  `PUBLIC` sur chaque base. Le rôle de lecture ne pouvait lire aucune table de Polaris, mais
+  il pouvait se connecter à sa base. Ce droit est désormais retiré sur les bases `polaris` et
+  `postgres`. Polaris, qui se connecte en administrateur, n'est pas concerné.
+- **Un délai dépassé faisait échouer toute la collecte** : le premier import s'est arrêté au
+  bout d'une minute, sur un seul des quelque 95 appels à l'API Géo. Ces appels passent
+  désormais par une session qui réessaie les erreurs passagères, comme ceux d'Open-Meteo.
+
+**Limites** :
+- **Aucune donnée personnelle dans le référentiel** : les populations sont agrégées par
+  département. Le registre des traitements portera sur les comptes d'accès à la base.
+
+**Prochaine étape** : extraction du référentiel vers Bronze, à la place de l'appel direct à
+l'API Géo, puis le scraping des jours fériés.
+
+------------------------------------------------------------------------------
