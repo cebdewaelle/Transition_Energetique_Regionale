@@ -53,6 +53,8 @@ services:
       REFERENTIEL_IMPORT_PASSWORD: ${REFERENTIEL_IMPORT_PASSWORD}
       REFERENTIEL_LECTURE_USER: ${REFERENTIEL_LECTURE_USER}
       REFERENTIEL_LECTURE_PASSWORD: ${REFERENTIEL_LECTURE_PASSWORD}
+      API_PG_USER: ${API_PG_USER}
+      API_PG_PASSWORD: ${API_PG_PASSWORD}
       POSTGRES_INITDB_ARGS: "--encoding UTF8 --data-checksums"
     command: ["postgres", "-c", "default_transaction_isolation=serializable"]
     volumes:
@@ -62,6 +64,7 @@ services:
       - ./docker/postgres/create-referentiel.sh:/docker-entrypoint-initdb.d/02-create-referentiel.sh:ro
       # Hors de /docker-entrypoint-initdb.d : Postgres y exécuterait aussi les .sql, dans la base polaris.
       - ./docker/postgres/referentiel.sql:/referentiel/referentiel.sql:ro
+      - ./docker/postgres/api.sql:/referentiel/api.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_POLARIS_DB}"]
       interval: 5s
@@ -202,6 +205,8 @@ services:
       CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
       CLICKHOUSE_DBT_USER: ${CLICKHOUSE_DBT_USER}
       CLICKHOUSE_DBT_PASSWORD: ${CLICKHOUSE_DBT_PASSWORD}
+      CLICKHOUSE_API_USER: ${CLICKHOUSE_API_USER}
+      CLICKHOUSE_API_PASSWORD: ${CLICKHOUSE_API_PASSWORD}
       CLICKHOUSE_CEB_USER: ${CLICKHOUSE_CEB_USER}
       CLICKHOUSE_CEB_PASSWORD: ${CLICKHOUSE_CEB_PASSWORD}
       CATALOG_NAME: ${CATALOG_NAME}
