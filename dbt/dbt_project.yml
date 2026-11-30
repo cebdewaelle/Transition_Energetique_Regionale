@@ -2,8 +2,29 @@ name: transition_energetique_regionale
 version: "1.0.0"
 profile: transition_energetique_regionale
 model-paths: ["models"]
+seed-paths: ["seeds"]
+
+# Période d'analyse commune à toutes les sources, en jours locaux (Europe/Paris).
+vars:
+  debut_periode: '2024-01-01'   # inclus
+  fin_periode: '2026-09-01'     # exclu
+
 models:
   transition_energetique_regionale:
     silver:
       +schema: silver
       +materialized: table
+    gold:
+      +schema: gold
+      +materialized: table
+
+seeds:
+  transition_energetique_regionale:
+    +schema: gold
+    dim_filiere:
+      +column_types:
+        code_filiere: String
+        libelle: String
+        colonne_eco2mix: Nullable(String)
+        est_renouvelable: Bool
+        variable_meteo: Nullable(String)
