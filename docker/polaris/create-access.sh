@@ -1,11 +1,13 @@
 #!/bin/sh
 #
-# Rôles Polaris en lecture seule sur le namespace bronze, pour ClickHouse.
+# Rôles Polaris sur le namespace bronze :
+#   - lecture_bronze / lecture_source : lecture seule, pour ClickHouse ;
+#   - ecriture_bronze / alimentation_source : écriture, pour les scripts d'ingestion.
 # Modèle de droits de Polaris : privilèges -> rôle de catalogue -> rôle de principal -> principal.
 # https://polaris.apache.org/in-dev/unreleased/managing-security/access-control/
 #
 # Idempotent : un objet déjà créé renvoie 409, ce qui est accepté.
-# Le principal lui-même est créé à part, une seule fois, par create-principal.sh.
+# Les principaux eux-mêmes sont créés à part, une seule fois, par create-principal.sh.
 #
 set -e
 
@@ -29,6 +31,15 @@ GRANTS="/management/v1/catalogs/$CATALOG_NAME/catalog-roles/lecture_bronze/grant
 # Le namespace doit exister pour recevoir des droits, dès une installation neuve.
 appel POST "/catalog/v1/$CATALOG_NAME/namespaces" '{"namespace": ["bronze"]}'
 
+# Cibles des tests de refus (docker/tester-acces-sources.sh) : Polaris vérifie qu'un objet
+# existe avant de vérifier les droits, un refus ne se prouve donc que sur un objet réel.
+#   - bronze.sentinelle_controle : table vide, que personne ne doit pouvoir supprimer ;
+#   - controle_acces : namespace vide, sur lequel aucun principal n'a de droit.
+# Si un droit était accordé par erreur, seuls ces objets sans valeur seraient touchés.
+appel POST "/catalog/v1/$CATALOG_NAME/namespaces" '{"namespace": ["controle_acces"]}'
+appel POST "/catalog/v1/$CATALOG_NAME/namespaces/bronze/tables" \
+  '{"name": "sentinelle_controle", "schema": {"type": "struct", "fields": [{"id": 1, "name": "controle", "type": "int", "required": false}]}}'
+
 appel POST "/management/v1/catalogs/$CATALOG_NAME/catalog-roles" '{"catalogRole": {"name": "lecture_bronze"}}'
 
 # ClickHouse liste tout le catalogue au démarrage : ces deux droits ne donnent que des noms.
@@ -44,3 +55,23 @@ done
 appel POST "/management/v1/principal-roles" '{"principalRole": {"name": "lecture_source"}}'
 appel PUT "/management/v1/principal-roles/lecture_source/catalog-roles/$CATALOG_NAME" \
   '{"catalogRole": {"name": "lecture_bronze"}}'
+
+# --- Écriture dans bronze, pour l'ingestion ---
+# Ni TABLE_DROP ni NAMESPACE_CREATE : l'ingestion ne supprime aucune table et n'écrit que
+# dans bronze, créé plus haut.
+GRANTS_ECRITURE="/management/v1/catalogs/$CATALOG_NAME/catalog-roles/ecriture_bronze/grants"
+
+appel POST "/management/v1/catalogs/$CATALOG_NAME/catalog-roles" '{"catalogRole": {"name": "ecriture_bronze"}}'
+
+for privilege in NAMESPACE_LIST TABLE_LIST; do
+  appel PUT "$GRANTS_ECRITURE" "{\"grant\": {\"type\": \"catalog\", \"privilege\": \"$privilege\"}}"
+done
+
+# Créer, partitionner (TABLE_WRITE_PROPERTIES), écrire et relire les tables de bronze.
+for privilege in NAMESPACE_READ_PROPERTIES TABLE_CREATE TABLE_READ_PROPERTIES TABLE_WRITE_PROPERTIES TABLE_READ_DATA TABLE_WRITE_DATA; do
+  appel PUT "$GRANTS_ECRITURE" "{\"grant\": {\"type\": \"namespace\", \"namespace\": [\"bronze\"], \"privilege\": \"$privilege\"}}"
+done
+
+appel POST "/management/v1/principal-roles" '{"principalRole": {"name": "alimentation_source"}}'
+appel PUT "/management/v1/principal-roles/alimentation_source/catalog-roles/$CATALOG_NAME" \
+  '{"catalogRole": {"name": "ecriture_bronze"}}'
