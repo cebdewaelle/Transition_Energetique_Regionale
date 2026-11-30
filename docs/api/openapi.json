@@ -1,0 +1,891 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Transition énergétique régionale",
+    "description": "\nMise à disposition des datamarts de la plateforme : consommation d'électricité, production\nrenouvelable et météo, par région métropolitaine (12 régions couvertes par éCO2mix).\n\n## Authentification\n\n1. `POST /jeton` avec un identifiant et un mot de passe (formulaire OAuth2) : la réponse\n   contient un jeton JWT, valable 30 minutes.\n2. Chaque appel envoie ce jeton dans l'en-tête `Authorization: Bearer <jeton>`.\n\nSans jeton, ou avec un jeton invalide ou expiré : **401**.\n\n## Autorisation\n\n| Profil | Agrégats mensuels et annuels | Détail journalier |\n|---|---|---|\n| `partenaire` | oui | non (**403**) |\n| `analyste` | oui | oui |\n\n## Sources\n\nRTE / ODRE (éCO2mix régional, registre national des installations), Open-Meteo, API Géo,\nWikipédia (jours fériés, licence CC BY-SA).\n",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/jeton": {
+      "post": {
+        "tags": [
+          "authentification"
+        ],
+        "summary": "Obtenir un jeton d'accès",
+        "description": "Échange un identifiant et un mot de passe contre un jeton JWT valable 30 minutes.",
+        "operationId": "obtenir_jeton_jeton_post",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_obtenir_jeton_jeton_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Jeton"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Identifiant ou mot de passe incorrect"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sante": {
+      "get": {
+        "tags": [
+          "supervision"
+        ],
+        "summary": "État de l'API et de ses sources",
+        "description": "Vérifie que ClickHouse et la base des comptes répondent. Sans authentification.",
+        "operationId": "sante_sante_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Sante"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Une source de données ne répond pas"
+          }
+        }
+      }
+    },
+    "/regions": {
+      "get": {
+        "tags": [
+          "régions"
+        ],
+        "summary": "Lister les régions",
+        "description": "Les 12 régions métropolitaines couvertes par éCO2mix (la Corse n'y figure pas).",
+        "operationId": "lister_regions_regions_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Region"
+                  },
+                  "type": "array",
+                  "title": "Response Lister Regions Regions Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Jeton absent, invalide ou expiré"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ]
+      }
+    },
+    "/regions/{code_region}/couverture": {
+      "get": {
+        "tags": [
+          "couverture"
+        ],
+        "summary": "Couverture mensuelle d'une région",
+        "description": "Couverture de la consommation par les renouvelables, mois par mois, et part de chaque\nfilière. Les mois de `debut` et de `fin` sont inclus.",
+        "operationId": "couverture_region_regions__code_region__couverture_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "code_region",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{2}$",
+              "description": "Code INSEE de la région",
+              "examples": [
+                "28"
+              ],
+              "title": "Code Region"
+            },
+            "description": "Code INSEE de la région"
+          },
+          {
+            "name": "debut",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Premier jour de la période (inclus)",
+              "title": "Debut"
+            },
+            "description": "Premier jour de la période (inclus)"
+          },
+          {
+            "name": "fin",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Dernier jour de la période (inclus)",
+              "title": "Fin"
+            },
+            "description": "Dernier jour de la période (inclus)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CouvertureMensuelle"
+                  },
+                  "title": "Response Couverture Region Regions  Code Region  Couverture Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Jeton absent, invalide ou expiré"
+          },
+          "404": {
+            "description": "Région inconnue"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/couverture/{annee}": {
+      "get": {
+        "tags": [
+          "couverture"
+        ],
+        "summary": "Couverture annuelle des 12 régions",
+        "description": "Taux de couverture de chaque région sur l'année : rapport des sommes, et non moyenne des mois.",
+        "operationId": "couverture_annee_couverture__annee__get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "annee",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 2100,
+              "minimum": 2000,
+              "examples": [
+                2025
+              ],
+              "title": "Annee"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CouvertureAnnuelle"
+                  },
+                  "title": "Response Couverture Annee Couverture  Annee  Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Jeton absent, invalide ou expiré"
+          },
+          "404": {
+            "description": "Aucune donnée pour cette année"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/regions/{code_region}/consommation": {
+      "get": {
+        "tags": [
+          "consommation"
+        ],
+        "summary": "Consommation journalière d'une région (profil analyste)",
+        "description": "Consommation, DJU, températures et jours fériés, jour par jour, avec pagination.",
+        "operationId": "consommation_region_regions__code_region__consommation_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "code_region",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{2}$",
+              "description": "Code INSEE de la région",
+              "examples": [
+                "28"
+              ],
+              "title": "Code Region"
+            },
+            "description": "Code INSEE de la région"
+          },
+          {
+            "name": "debut",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Premier jour de la période (inclus)",
+              "title": "Debut"
+            },
+            "description": "Premier jour de la période (inclus)"
+          },
+          {
+            "name": "fin",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Dernier jour de la période (inclus)",
+              "title": "Fin"
+            },
+            "description": "Dernier jour de la période (inclus)"
+          },
+          {
+            "name": "type_jour",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "férié",
+                    "dimanche",
+                    "samedi",
+                    "ouvré"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Ne garder qu'un type de jour",
+              "title": "Type Jour"
+            },
+            "description": "Ne garder qu'un type de jour"
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "description": "Nombre de jours par page",
+              "default": 100,
+              "title": "Limite"
+            },
+            "description": "Nombre de jours par page"
+          },
+          {
+            "name": "decalage",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Nombre de jours à sauter",
+              "default": 0,
+              "title": "Decalage"
+            },
+            "description": "Nombre de jours à sauter"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageConsommation"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Jeton absent, invalide ou expiré"
+          },
+          "404": {
+            "description": "Région inconnue"
+          },
+          "403": {
+            "description": "Profil sans accès au détail journalier"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Body_obtenir_jeton_jeton_post": {
+        "properties": {
+          "grant_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^password$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grant Type"
+          },
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "title": "Password"
+          },
+          "scope": {
+            "type": "string",
+            "title": "Scope",
+            "default": ""
+          },
+          "client_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Id"
+          },
+          "client_secret": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "format": "password",
+            "title": "Client Secret"
+          }
+        },
+        "type": "object",
+        "required": [
+          "username",
+          "password"
+        ],
+        "title": "Body_obtenir_jeton_jeton_post"
+      },
+      "ConsommationJour": {
+        "properties": {
+          "date_jour": {
+            "type": "string",
+            "format": "date",
+            "title": "Date Jour"
+          },
+          "type_jour": {
+            "type": "string",
+            "enum": [
+              "férié",
+              "dimanche",
+              "samedi",
+              "ouvré"
+            ],
+            "title": "Type Jour"
+          },
+          "nom_ferie": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nom Ferie",
+            "description": "Nom du jour férié national, vide pour un autre jour"
+          },
+          "consommation_mwh": {
+            "type": "number",
+            "title": "Consommation Mwh"
+          },
+          "consommation_kwh_par_habitant": {
+            "type": "number",
+            "title": "Consommation Kwh Par Habitant"
+          },
+          "dju": {
+            "type": "number",
+            "title": "Dju",
+            "description": "Degrés-jours unifiés, méthode « météo », base 18 °C"
+          },
+          "temperature_min": {
+            "type": "number",
+            "title": "Temperature Min"
+          },
+          "temperature_max": {
+            "type": "number",
+            "title": "Temperature Max"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date_jour",
+          "type_jour",
+          "nom_ferie",
+          "consommation_mwh",
+          "consommation_kwh_par_habitant",
+          "dju",
+          "temperature_min",
+          "temperature_max"
+        ],
+        "title": "ConsommationJour"
+      },
+      "CouvertureAnnuelle": {
+        "properties": {
+          "code_region": {
+            "type": "string",
+            "title": "Code Region"
+          },
+          "nom_region": {
+            "type": "string",
+            "title": "Nom Region"
+          },
+          "consommation_gwh": {
+            "type": "number",
+            "title": "Consommation Gwh"
+          },
+          "production_enr_gwh": {
+            "type": "number",
+            "title": "Production Enr Gwh"
+          },
+          "taux_couverture_enr": {
+            "type": "number",
+            "title": "Taux Couverture Enr",
+            "description": "Rapport des sommes de l'année, en %"
+          },
+          "nb_mois": {
+            "type": "integer",
+            "title": "Nb Mois",
+            "description": "Nombre de mois de l'année présents dans les données"
+          },
+          "nb_heures_suspectes": {
+            "type": "integer",
+            "title": "Nb Heures Suspectes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code_region",
+          "nom_region",
+          "consommation_gwh",
+          "production_enr_gwh",
+          "taux_couverture_enr",
+          "nb_mois",
+          "nb_heures_suspectes"
+        ],
+        "title": "CouvertureAnnuelle"
+      },
+      "CouvertureMensuelle": {
+        "properties": {
+          "mois": {
+            "type": "string",
+            "format": "date",
+            "title": "Mois",
+            "description": "Premier jour du mois",
+            "examples": [
+              "2025-06-01"
+            ]
+          },
+          "consommation_gwh": {
+            "type": "number",
+            "title": "Consommation Gwh"
+          },
+          "production_enr_gwh": {
+            "type": "number",
+            "title": "Production Enr Gwh"
+          },
+          "taux_couverture_enr": {
+            "type": "number",
+            "title": "Taux Couverture Enr",
+            "description": "Part de la consommation couverte par les renouvelables, en %"
+          },
+          "part_eolien": {
+            "type": "number",
+            "title": "Part Eolien",
+            "description": "en % de la consommation"
+          },
+          "part_solaire": {
+            "type": "number",
+            "title": "Part Solaire",
+            "description": "en % de la consommation"
+          },
+          "part_hydraulique": {
+            "type": "number",
+            "title": "Part Hydraulique",
+            "description": "en % de la consommation"
+          },
+          "part_bioenergies": {
+            "type": "number",
+            "title": "Part Bioenergies",
+            "description": "en % de la consommation"
+          },
+          "nb_heures": {
+            "type": "integer",
+            "title": "Nb Heures"
+          },
+          "nb_heures_suspectes": {
+            "type": "integer",
+            "title": "Nb Heures Suspectes",
+            "description": "Heures dont les deux demi-heures se contredisent dans la source"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mois",
+          "consommation_gwh",
+          "production_enr_gwh",
+          "taux_couverture_enr",
+          "part_eolien",
+          "part_solaire",
+          "part_hydraulique",
+          "part_bioenergies",
+          "nb_heures",
+          "nb_heures_suspectes"
+        ],
+        "title": "CouvertureMensuelle"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "Jeton": {
+        "properties": {
+          "access_token": {
+            "type": "string",
+            "title": "Access Token",
+            "description": "Jeton JWT, à envoyer dans l'en-tête Authorization: Bearer <jeton>"
+          },
+          "token_type": {
+            "type": "string",
+            "const": "bearer",
+            "title": "Token Type",
+            "default": "bearer"
+          },
+          "expire_dans": {
+            "type": "integer",
+            "title": "Expire Dans",
+            "description": "Durée de validité du jeton, en secondes",
+            "examples": [
+              1800
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "access_token",
+          "expire_dans"
+        ],
+        "title": "Jeton"
+      },
+      "PageConsommation": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "Nombre total de jours correspondant aux filtres"
+          },
+          "limite": {
+            "type": "integer",
+            "title": "Limite"
+          },
+          "decalage": {
+            "type": "integer",
+            "title": "Decalage"
+          },
+          "elements": {
+            "items": {
+              "$ref": "#/components/schemas/ConsommationJour"
+            },
+            "type": "array",
+            "title": "Elements"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "limite",
+          "decalage",
+          "elements"
+        ],
+        "title": "PageConsommation"
+      },
+      "Region": {
+        "properties": {
+          "code_region": {
+            "type": "string",
+            "title": "Code Region",
+            "examples": [
+              "28"
+            ]
+          },
+          "nom_region": {
+            "type": "string",
+            "title": "Nom Region",
+            "examples": [
+              "Normandie"
+            ]
+          },
+          "population": {
+            "type": "integer",
+            "title": "Population",
+            "examples": [
+              3317023
+            ]
+          },
+          "nb_departements": {
+            "type": "integer",
+            "title": "Nb Departements",
+            "examples": [
+              5
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "code_region",
+          "nom_region",
+          "population",
+          "nb_departements"
+        ],
+        "title": "Region"
+      },
+      "Sante": {
+        "properties": {
+          "api": {
+            "type": "string",
+            "const": "ok",
+            "title": "Api",
+            "default": "ok"
+          },
+          "clickhouse": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "indisponible"
+            ],
+            "title": "Clickhouse"
+          },
+          "referentiel": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "indisponible"
+            ],
+            "title": "Referentiel"
+          }
+        },
+        "type": "object",
+        "required": [
+          "clickhouse",
+          "referentiel"
+        ],
+        "title": "Sante"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    },
+    "securitySchemes": {
+      "OAuth2PasswordBearer": {
+        "type": "oauth2",
+        "flows": {
+          "password": {
+            "scopes": {},
+            "tokenUrl": "jeton"
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "authentification",
+      "description": "Obtention du jeton"
+    },
+    {
+      "name": "supervision",
+      "description": "État du service, sans authentification"
+    },
+    {
+      "name": "régions",
+      "description": "Référentiel des régions"
+    },
+    {
+      "name": "couverture",
+      "description": "Couverture de la consommation par les renouvelables"
+    },
+    {
+      "name": "consommation",
+      "description": "Consommation journalière, DJU et jours fériés (profil analyste)"
+    }
+  ]
+}
