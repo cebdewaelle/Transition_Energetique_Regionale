@@ -1123,3 +1123,55 @@ depuis l'API Géo.
 **Prochaine étape** : scraping des jours fériés.
 
 ------------------------------------------------------------------------------
+## 2026-11-30 (jours fériés)
+
+**Objectif du jour** : scraping des jours fériés et leur prise en compte dans l'analyse de la
+consommation.
+
+**Fait** :
+- **Source** : la page Wikipédia « Fêtes et jours fériés en France », et ses deux tableaux en
+  HTML statique, « Fêtes légales (France) » et « Fêtes légales (Alsace-Moselle) ». Chaque
+  tableau a une colonne par année, de 2023 à 2026.
+- **Scraper** (`jours_feries.py`, avec BeautifulSoup) : une seule requête, avec un User-Agent qui
+  identifie le projet, comme le demande Wikimédia. Les tableaux sont repérés par leur première
+  cellule, et les années par leurs en-têtes. Résultat : `bronze.ref_jours_feries`, 52 lignes,
+  13 jours fériés par an.
+- **Traçabilité** : chaque ligne garde le lien permanent vers la version exacte de la page
+  lue (`oldid=241595464`). Wikipédia conserve toutes les versions : le tableau lu reste
+  consultable, même après une modification de la page.
+- **dbt** : `dim_date` reçoit `est_ferie`, `est_ferie_alsace_moselle`, `nom_ferie` et
+  `type_jour` (férié, dimanche, samedi ou ouvré), et le datamart de consommation les reprend.
+- **Tests** : 160 tests Python (26 ajoutés, sur un extrait du vrai HTML conservé dans les
+  tests) et 150 tests dbt (10 de plus).
+- **Premier résultat** : hors période de chauffe, un jour férié consomme comme un week-end,
+  entre un samedi et un dimanche, soit environ 10 % de moins qu'un jour ouvré.
+
+**Décisions prises** :
+- **Wikipédia plutôt que Service-public.fr** : sa page ne donne que l'année en cours, alors
+  qu'il faut 2024 et 2025. L'API officielle des jours fériés relèverait du « service web » et
+  non du scraping.
+- **Écarter les entrées corrompues** : la page est modifiable par tous. Une date dont le jour
+  de la semaine ne correspond pas, ou une fête mobile qui ne respecte pas la date de Pâques
+  (algorithme de Gauss), est écartée et signalée. Une année incomplète après ce tri n'est
+  pas écrite.
+- **Ne remplacer que les années lues sur la page** : la page n'affiche qu'une fenêtre de
+  quelques années. Celles qui en sortent restent dans Bronze.
+- **Alsace-Moselle à part** : le Vendredi saint et la Saint-Étienne ne sont fériés que dans 3
+  des 10 départements du Grand Est. Ils ont leur propre colonne, sans toucher au jour férié
+  national.
+
+**Difficultés rencontrées** :
+- **Repérer les tableaux** : ils n'ont pas de légende (`<caption>`), d'où le repérage par la
+  première cellule. Les dates s'écrivent aussi de deux façons, « 1er » en balise ou en texte,
+  ce qui demande une normalisation.
+- **Comparer à température égale** : pendant la chauffe, les jours fériés paraissent moins
+  consommer qu'un dimanche, mais leurs DJU sont plus bas, parce qu'ils tombent surtout en mai.
+  La comparaison se fait donc hors période de chauffe, ou à DJU égal.
+
+**Limites** :
+- **Fenêtre de la page** : chaque nouvelle année apparaîtra sur la page vers janvier. Le
+  scraper devra alors être relancé, ce qui n'est pas encore automatisé.
+
+**Prochaine étape** : l'API REST sur les datamarts.
+
+------------------------------------------------------------------------------
