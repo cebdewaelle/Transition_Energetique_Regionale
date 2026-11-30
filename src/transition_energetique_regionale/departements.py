@@ -1,13 +1,17 @@
 from datetime import date
 
 import pyarrow as pa
-import requests
 from dotenv import load_dotenv
 
 from transition_energetique_regionale.catalogue import charger_catalogue
+from transition_energetique_regionale.odre import creer_session
 
 API_GEO = "https://geo.api.gouv.fr"
 NB_DEPARTEMENTS = 94
+
+# Session partagée par les ~95 appels à l'API Géo : elle réessaie les erreurs passagères
+# (délai dépassé, erreur serveur), au lieu de faire échouer toute la collecte sur un appel.
+SESSION = creer_session()
 
 # Les 12 régions couvertes par les données éCO2mix (la Corse n'y figure pas).
 CODES_REGIONS = {
@@ -76,7 +80,7 @@ def _get_json(chemin: str, params: dict | None = None) -> list[dict]:
     Returns:
         list: La réponse de l'API.
     """
-    reponse = requests.get(f"{API_GEO}{chemin}", params=params, timeout=30)
+    reponse = SESSION.get(f"{API_GEO}{chemin}", params=params, timeout=30)
     reponse.raise_for_status()
     return reponse.json()
 
