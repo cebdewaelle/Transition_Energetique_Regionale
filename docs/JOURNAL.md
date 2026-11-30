@@ -1272,3 +1272,60 @@ l'administrateur de Polaris (E7, droits d'alimentation du lac).
 **Prochaine étape** : le temps réel (éCO2mix temps réel, Redpanda).
 
 ------------------------------------------------------------------------------
+## 2026-11-30 (temps réel)
+
+**Objectif du jour** : un flux temps réel dans le lac (E7), à partir d'éCO2mix temps réel.
+
+**Fait** :
+- **Source** : éCO2mix régional temps réel (ODRE), au pas de 15 minutes, avec environ 25 minutes
+  de retard, sur une fenêtre glissante de 3 mois. Cette fenêtre commence fin août 2026, là où
+  s'arrêtent les données consolidées.
+- **Redpanda** (un nœud, compatible avec l'API Kafka) dans le compose, avec sa console web, et
+  le topic `eco2mix-temps-reel` (3 partitions, rétention de 7 jours) créé par la mise en place.
+- **Producteur** (`temps_reel_producteur.py`) : il relit les 3 dernières heures non vides de
+  l'API et publie un message JSON par relevé, avec le code de la région pour clé. Il attend la
+  confirmation de chaque message. Prefect le lance tous les quarts d'heure (`pipeline-temps-reel`).
+- **Consommateur** (`temps_reel_consommateur.py`) : il lit en continu et écrit par lots dans
+  `bronze.eco2mix_temps_reel`, partitionnée par jour, avec l'heure de réception, la partition et
+  l'offset de chaque message.
+- **Silver** (`silver_eco2mix_temps_reel`) : la dernière valeur reçue pour chaque région et chaque
+  quart d'heure.
+- **Rattrapage des 3 mois** : 104 401 relevés publiés en 20 secondes, puis écrits en 5 lots en
+  2 minutes 30. Septembre à novembre 2026 sont maintenant dans le lac.
+- **Tests** : 220 tests Python (17 ajoutés) et 168 tests dbt (14 de plus).
+
+**Décisions prises** :
+- **Redpanda plutôt que Kafka** : il est compatible avec la même API, mais tient en un seul binaire,
+  sans ZooKeeper ni JVM, et en environ 1 Go de mémoire.
+- **`confluent-kafka` plutôt que `kafka-python`** : c'est le client officiel, basé sur librdkafka,
+  et il est mieux maintenu.
+- **Écriture par lots** (500 messages ou 60 secondes) : un fichier Iceberg par message
+  multiplierait les petits fichiers et les snapshots.
+- **Garantie « au moins une fois »** : la position de lecture n'est validée qu'après l'écriture dans
+  Iceberg. Après une panne, les messages non écrits sont relus, sans perte. Les doublons qui en
+  résultent, comme ceux du chevauchement voulu des passages du producteur, sont réglés en Silver.
+- **Données temps réel gardées hors de Gold pour l'instant** : elles pourraient prolonger les faits
+  jusqu'à aujourd'hui, en marquant ces mois comme provisoires. Ce n'est pas nécessaire à E7.
+
+**Difficultés rencontrées** :
+- **La source n'est pas un flux** : elle se lit par une API mise à jour tous les quarts d'heure. Le
+  producteur l'interroge à intervalle régulier, et le traitement en flux commence dans Redpanda :
+  chaque message y est traité dès son arrivée par le consommateur.
+- **Des quarts d'heure vides dans la source** : les quarts d'heure à venir de la journée existent
+  déjà, sans valeur. Le producteur les écarte.
+- **Un consommateur qui tourne en continu** : les identifiants de stockage fournis par Polaris
+  expirent au bout de 60 minutes. La table est donc rouverte avant chaque lot.
+- **Le changement d'heure d'octobre** : comme dans les données consolidées, la source perd les
+  quarts d'heure de 00:00 à 00:45 UTC le dernier dimanche du mois. Le test de continuité les admet.
+
+**Limites** :
+- **Pas d'authentification sur Redpanda** (SASL et ACL) : il n'est accessible que depuis la machine
+  locale.
+- **Snapshots plus nombreux** : une écriture par minute en régime normal fait grossir l'historique
+  des tables. Leur expiration et le compactage des fichiers sont prévus avec le cycle de vie des
+  données.
+- **Consommateur lancé à la main**, dans un terminal, et non comme un service.
+
+**Prochaine étape** : le monitoring (Prometheus et Grafana) et son alerte.
+
+------------------------------------------------------------------------------
