@@ -104,6 +104,14 @@ def test_lancer_dbt_s_execute_dans_le_dossier_dbt(monkeypatch):
     journal.info.assert_called_once_with("sortie dbt")
 
 
+def test_lancer_dbt_separe_les_arguments(monkeypatch):
+    executer, _ = preparer_dbt(monkeypatch, code_retour=0)
+
+    pipeline.lancer_dbt.fn("docs generate")
+
+    assert executer.call_args.args[0] == ["dbt", "docs", "generate"]
+
+
 def test_lancer_dbt_echoue_si_dbt_echoue(monkeypatch):
     preparer_dbt(monkeypatch, code_retour=1)
 
@@ -123,3 +131,81 @@ def test_ingerer_appelle_ingerer_periode(monkeypatch):
 def test_l_ingestion_est_reessayee():
     assert pipeline.ingerer.retries == 2
     assert pipeline.ingerer.retry_delay_seconds == 300
+
+
+# --- catalogue de données ---
+
+
+@pytest.fixture
+def connecteurs_lances(monkeypatch):
+    """Remplace la tâche des connecteurs, sans serveur Prefect : garde l'ordre des lancements et
+    rend un état en échec pour les connecteurs de « en_echec »."""
+    lances, en_echec = [], set()
+
+    def lancer(nom, return_state):
+        lances.append(nom)
+        return MagicMock(is_failed=lambda: nom in en_echec)
+
+    monkeypatch.setattr(pipeline, "lancer_connecteur", lancer)
+    return lances, en_echec
+
+
+def test_le_flow_catalogue_lance_tous_les_connecteurs_dans_l_ordre(connecteurs_lances):
+    lances, _ = connecteurs_lances
+
+    pipeline.pipeline_catalogue.fn()
+
+    assert lances == pipeline.CONNECTEURS
+
+
+def test_un_connecteur_en_echec_n_empeche_pas_les_suivants(connecteurs_lances):
+    lances, en_echec = connecteurs_lances
+    en_echec.add("dbt")
+
+    with pytest.raises(RuntimeError, match="Connecteurs en échec : dbt"):
+        pipeline.pipeline_catalogue.fn(["dbt", "profilage"])
+
+    assert lances == ["dbt", "profilage"]
+
+
+def test_le_flow_catalogue_peut_ne_lancer_que_le_profil(connecteurs_lances):
+    lances, _ = connecteurs_lances
+
+    pipeline.pipeline_catalogue.fn(["profilage"])
+
+    assert lances == ["profilage"]
+
+
+def test_un_connecteur_est_reessaye_une_fois():
+    assert pipeline.lancer_connecteur.retries == 1
+    assert pipeline.lancer_connecteur.retry_delay_seconds == 60
+
+
+def test_la_tache_journalise_le_resultat_du_connecteur(monkeypatch):
+    journal = MagicMock()
+    monkeypatch.setattr(pipeline, "executer", lambda nom: f"{nom} : Workflow Success %: 100.0")
+    monkeypatch.setattr(pipeline, "get_run_logger", lambda: journal)
+
+    pipeline.lancer_connecteur.fn("redpanda")
+
+    journal.info.assert_called_once_with("redpanda : Workflow Success %: 100.0")
+
+
+def test_le_catalogue_est_planifie_sans_etre_attendu(monkeypatch):
+    planifier = MagicMock()
+    monkeypatch.setattr(pipeline, "run_deployment", planifier)
+    monkeypatch.setattr(pipeline, "get_run_logger", MagicMock())
+
+    pipeline.declencher_catalogue.fn()
+
+    planifier.assert_called_once_with("pipeline-catalogue/quotidien", timeout=0)
+
+
+def test_un_prefect_injoignable_ne_fait_pas_echouer_l_alimentation(monkeypatch):
+    journal = MagicMock()
+    monkeypatch.setattr(pipeline, "run_deployment", MagicMock(side_effect=ConnectionError("refus")))
+    monkeypatch.setattr(pipeline, "get_run_logger", lambda: journal)
+
+    pipeline.declencher_catalogue.fn()
+
+    assert "non planifiée" in journal.warning.call_args.args[0]
