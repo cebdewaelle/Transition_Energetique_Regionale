@@ -1228,3 +1228,47 @@ consommation.
 monitoring, OpenMetadata).
 
 ------------------------------------------------------------------------------
+## 2026-11-30 (droits d'alimentation)
+
+**Objectif du jour** : faire écrire l'ingestion avec ses propres droits, et non plus avec
+l'administrateur de Polaris (E7, droits d'alimentation du lac).
+
+**Fait** :
+- **Rôle `ecriture_bronze`** : créer, partitionner, écrire et relire les tables du namespace
+  `bronze`, sans droit de supprimer une table ni de créer un namespace. Il est rattaché au
+  rôle de principal `alimentation_source`, et au principal `ingestion`.
+- **Les scripts d'ingestion utilisent ce principal** : éCO2mix, registre, Open-Meteo,
+  extraction du référentiel et jours fériés. L'administrateur ne sert plus qu'à la mise en
+  place.
+- **Matrice des accès aux sources** : 13 cas conformes. ClickHouse lit en lecture seule, et
+  l'ingestion écrit dans `bronze` seulement, sans pouvoir supprimer, créer de namespace ni
+  écrire ailleurs.
+- **Premier cas réel de photo périodique du parc** : le registre a été mis à jour par sa
+  source (143 712 lignes, contre 141 589 le 5 novembre). `fait_parc_installe` garde les deux
+  versions, et le parc solaire a gagné 696 MW en 25 jours.
+- **Tests** : 203 tests Python.
+
+**Décisions prises** :
+- **Droits calculés par essai** : un principal jetable a joué toutes les opérations des
+  scripts, puis a été supprimé, avec sa table et ses fichiers. Seuls les droits nécessaires
+  sont accordés.
+- **Le namespace `bronze` est vérifié, et non plus créé, par les scripts** : il est créé par la
+  mise en place.
+
+**Difficultés rencontrées** :
+- **`create_namespace_if_not_exists` refusé** : Polaris vérifie le droit de créer avant de
+  constater que le namespace existe déjà, et répond 403. Les cinq scripts se seraient arrêtés :
+  ils vérifient désormais l'existence du namespace.
+- **Prouver un refus** : Polaris vérifie qu'un objet existe avant de vérifier les droits, et
+  répond 404 sur un objet inexistant, quel que soit le droit. Les tests de refus visent donc
+  des objets réels sans valeur, créés par la mise en place : la table vide
+  `bronze.sentinelle_controle` et le namespace vide `controle_acces`.
+
+**Limites** :
+- **Pas de droits nominatifs dans le lac** : les principaux représentent des traitements
+  (ingestion, ClickHouse), et non des personnes. Les accès des personnes passent par ClickHouse
+  et par l'API.
+
+**Prochaine étape** : le temps réel (éCO2mix temps réel, Redpanda).
+
+------------------------------------------------------------------------------
