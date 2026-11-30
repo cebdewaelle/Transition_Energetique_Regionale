@@ -956,3 +956,86 @@ décision sur les heures aberrantes.
 technique pour dbt), puis la phase de test et la documentation d'E5.
 
 ------------------------------------------------------------------------------
+## 2026-11-30 (accès)
+
+**Objectif du jour** : droits d'accès à l'entrepôt pour dbt et pour les analystes.
+
+**Fait** :
+- **Gestion des accès par SQL activée** dans ClickHouse
+  (`CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT`) : jusqu'ici, tout passait par l'administrateur.
+- **Deux rôles** : `transformation` (lecture des sources Iceberg, écriture dans `silver`,
+  `gold` et `marts`) et `analyste` (lecture des seuls datamarts).
+- **Deux utilisateurs** : `clickhouseDbt`, l'utilisateur technique de dbt, et `clickhouseCeb`,
+  l'accès nominatif d'un analyste. Les droits vont aux rôles, et chaque utilisateur reçoit un
+  rôle.
+- **Script `docker/clickhouse/create-access.sh`**, idempotent, lancé à l'initialisation d'un
+  volume neuf et relançable à la main. Vérifié sur le volume existant et sur un volume vide.
+- **dbt passe par son utilisateur technique** : le `dbt build` complet fonctionne avec les
+  seuls droits du rôle `transformation`.
+- **Matrice des accès testée** par `docker/clickhouse/tester-acces.sh` : 12 cas sur 12
+  conformes, autorisés comme refusés.
+
+**Décisions prises** :
+- **Datamarts en vues `SQL SECURITY DEFINER`** : par défaut, une vue ClickHouse s'exécute avec
+  les droits de celui qui l'interroge. Un analyste limité à `marts` aurait donc besoin de
+  droits sur `gold`. Avec `DEFINER`, la vue s'exécute avec les droits de dbt.
+- **Schéma par défaut du profil dbt réglé sur `silver`** : dbt-clickhouse crée la base par
+  défaut de la connexion si elle n'existe pas, ce qui demandait des droits sur `default`.
+  Chaque dossier de modèles a de toute façon son propre schéma.
+
+**Limites** :
+- **La lecture des sources passe encore par les comptes d'administration** de Polaris et de
+  RustFS : ce sera la prochaine étape.
+- **Un cas non testé volontairement** : la suppression d'une table de `polaris` par dbt. Si le
+  droit avait été accordé par erreur, le test aurait supprimé une vraie table Iceberg.
+
+**Prochaine étape** : lecture des sources en lecture seule (principal Polaris et utilisateur
+RustFS dédiés).
+
+------------------------------------------------------------------------------
+## 2026-11-30 (accès aux sources)
+
+**Objectif du jour** : lecture des sources du lac en lecture seule par ClickHouse.
+
+**Fait** :
+- **RustFS** : un utilisateur `clickhouse-lecture` et une politique `lecture-lakehouse`, qui
+  permet seulement de lister le bucket et de lire les objets. Ils sont créés par l'API
+  d'administration de RustFS, dans un nouveau service `rustfs-setup`.
+- **Polaris** : un rôle de catalogue `lecture_bronze` et un rôle de principal
+  `lecture_source`, créés par `polaris-setup`. Le principal `clickhouse` est créé une seule
+  fois, à la main, par `create-principal.sh`.
+- **ClickHouse** : la connexion au catalogue utilise ces identifiants de lecture. Son
+  conteneur ne reçoit plus aucun identifiant d'administration de Polaris ou de RustFS.
+- **Matrice des accès aux sources** (`docker/tester-acces-sources.sh`) : 8 cas sur 8
+  conformes. Lecture autorisée ; création de namespace ou de table refusée côté Polaris ;
+  écriture et suppression refusées côté RustFS.
+- Le `dbt build` complet et la matrice des accès ClickHouse passent toujours.
+
+**Décisions prises** :
+- **Principal créé hors du script de mise en place** : Polaris ne rend le secret d'un
+  principal qu'à sa création. Le créer dans `polaris-setup` l'aurait écrit dans les logs du
+  conteneur. Le script dédié l'affiche dans le terminal, et une rotation permet d'en obtenir
+  un nouveau en cas de perte.
+- **Politique RustFS sur mesure** : la politique `readonly` intégrée ne permet pas de lister
+  le bucket, ce dont ClickHouse a besoin.
+- **Namespace `bronze` créé par la mise en place** : il doit exister pour recevoir des droits,
+  dès une installation neuve.
+
+**Difficultés rencontrées** :
+- **Droits plus larges que prévu côté Polaris** : au démarrage, ClickHouse liste tout le
+  catalogue. Il faut donc `NAMESPACE_LIST` et `TABLE_LIST` au niveau du catalogue, en plus des
+  droits sur `bronze`. Ces deux droits ne donnent accès qu'aux noms : la lecture des données
+  reste limitée à `bronze`.
+- **Tester une suppression sans risque** : le refus de suppression est vérifié sur un objet
+  inexistant. Si le droit avait été accordé par erreur, rien n'aurait été supprimé.
+
+**Limites** :
+- **L'ingestion Python passe encore par l'administrateur de Polaris** : son principal dédié,
+  en écriture sur `bronze`, viendra avec E7.
+- **Installation entièrement neuve non testée** : les scripts ont été vérifiés sur le stack
+  existant. Une installation à partir de volumes vides reste à faire.
+
+**Prochaine étape** : phase de test et documentation d'E5, puis E4 (base relationnelle,
+scraping, API).
+
+------------------------------------------------------------------------------

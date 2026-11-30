@@ -144,6 +144,8 @@ services:
           "region":"${AWS_REGION}"}' &&
         export STORAGE_LOCATION='s3://${BUCKET_NAME}' &&
         /polaris/create-catalog.sh POLARIS $$TOKEN &&
+        echo Access roles... &&
+        /polaris/create-access.sh POLARIS $$TOKEN &&
         echo Extra grants... &&
         curl \
           --fail-with-body \
@@ -161,6 +163,23 @@ services:
       retries: 240
       test: ["CMD", "test", "-f", "/tmp/polaris-setup-done"]
 
+  rustfs-setup:
+    image: alpine/curl:8.22.0
+    depends_on:
+      rustfs:
+        condition: service_healthy
+    environment:
+      AWS_REGION: ${AWS_REGION}
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY}
+      RUSTFS_CLICKHOUSE_ACCESS_KEY: ${RUSTFS_CLICKHOUSE_ACCESS_KEY}
+      RUSTFS_CLICKHOUSE_SECRET_KEY: ${RUSTFS_CLICKHOUSE_SECRET_KEY}
+      BUCKET_NAME: ${BUCKET_NAME}
+    volumes:
+      - ./docker/rustfs/:/rustfs:ro
+    entrypoint: "/bin/sh"
+    command: ["/rustfs/create-access.sh"]
+
   clickhouse:
     image: clickhouse/clickhouse-server:26.8.36.3
     ports:
@@ -169,18 +188,30 @@ services:
     environment:
       CLICKHOUSE_USER: ${CLICKHOUSE_USER}
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+      CLICKHOUSE_DBT_USER: ${CLICKHOUSE_DBT_USER}
+      CLICKHOUSE_DBT_PASSWORD: ${CLICKHOUSE_DBT_PASSWORD}
+      CLICKHOUSE_CEB_USER: ${CLICKHOUSE_CEB_USER}
+      CLICKHOUSE_CEB_PASSWORD: ${CLICKHOUSE_CEB_PASSWORD}
       CATALOG_NAME: ${CATALOG_NAME}
       BUCKET_NAME: ${BUCKET_NAME}
-      POLARIS_ADMIN_CLIENT_ID: ${POLARIS_ADMIN_CLIENT_ID}
-      POLARIS_ADMIN_CREDENTIALS: ${POLARIS_ADMIN_CREDENTIALS}
-      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY}
-      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY}
+      # Lecture seule des sources : principal Polaris et utilisateur RustFS dédiés.
+      POLARIS_CLICKHOUSE_CLIENT_ID: ${POLARIS_CLICKHOUSE_CLIENT_ID}
+      POLARIS_CLICKHOUSE_CLIENT_SECRET: ${POLARIS_CLICKHOUSE_CLIENT_SECRET}
+      RUSTFS_CLICKHOUSE_ACCESS_KEY: ${RUSTFS_CLICKHOUSE_ACCESS_KEY}
+      RUSTFS_CLICKHOUSE_SECRET_KEY: ${RUSTFS_CLICKHOUSE_SECRET_KEY}
     volumes:
       - clickhouse-data:/var/lib/clickhouse
-      - ./docker/clickhouse/create-catalog.sh:/docker-entrypoint-initdb.d/create-catalog.sh:ro
+      # Lancés par ordre alphabétique, à la première initialisation du volume seulement.
+      - ./docker/clickhouse/create-catalog.sh:/docker-entrypoint-initdb.d/01-create-catalog.sh:ro
+      - ./docker/clickhouse/create-access.sh:/docker-entrypoint-initdb.d/02-create-access.sh:ro
+      # Matrice des accès, à lancer à la demande (hors de l'initialisation).
+      - ./docker/clickhouse/tester-acces.sh:/scripts/tester-acces.sh:ro
     depends_on:
       polaris-setup:
         condition: service_healthy
+      rustfs-setup:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://localhost:8123/ping"]
       interval: 5s
