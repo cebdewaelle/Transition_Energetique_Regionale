@@ -18,10 +18,26 @@ GRANT CREATE DATABASE, SELECT, INSERT, ALTER, CREATE TABLE, CREATE VIEW, DROP TA
     ON gold.* TO transformation;
 GRANT CREATE DATABASE, SELECT, INSERT, ALTER, CREATE TABLE, CREATE VIEW, DROP TABLE, DROP VIEW, TRUNCATE, SHOW
     ON marts.* TO transformation;
+-- Tables Iceberg de Polaris visibles dans system.columns : dbt docs generate documente ainsi
+-- les colonnes des sources Bronze, reprises par le catalogue de données.
+CREATE SETTINGS PROFILE IF NOT EXISTS profil_transformation
+    SETTINGS show_data_lake_catalogs_in_system_tables = 1 TO transformation;
 
 -- Rôle des analystes : lecture des seuls datamarts.
 CREATE ROLE IF NOT EXISTS analyste;
 GRANT SELECT ON marts.* TO analyste;
+
+-- Rôle du catalogue de données (OpenMetadata) : lecture des métadonnées et des tables, pour le
+-- profilage. Le profil rend visibles les tables Iceberg de Polaris dans system.tables, et
+-- interdit toute écriture (readonly = 2 laisse le client régler ses paramètres de session).
+CREATE ROLE IF NOT EXISTS catalogage;
+GRANT SELECT, SHOW ON system.* TO catalogage;
+GRANT SELECT, SHOW ON polaris.* TO catalogage;
+GRANT SELECT, SHOW ON silver.* TO catalogage;
+GRANT SELECT, SHOW ON gold.* TO catalogage;
+GRANT SELECT, SHOW ON marts.* TO catalogage;
+CREATE SETTINGS PROFILE IF NOT EXISTS profil_catalogage
+    SETTINGS show_data_lake_catalogs_in_system_tables = 1, readonly = 2 TO catalogage;
 
 -- Utilisateur technique de dbt.
 CREATE USER IF NOT EXISTS $CLICKHOUSE_DBT_USER;
@@ -34,6 +50,12 @@ CREATE USER IF NOT EXISTS $CLICKHOUSE_API_USER;
 ALTER USER $CLICKHOUSE_API_USER IDENTIFIED BY '$CLICKHOUSE_API_PASSWORD';
 GRANT analyste TO $CLICKHOUSE_API_USER;
 SET DEFAULT ROLE analyste TO $CLICKHOUSE_API_USER;
+
+-- Utilisateur technique d'OpenMetadata.
+CREATE USER IF NOT EXISTS $CLICKHOUSE_OPENMETADATA_USER;
+ALTER USER $CLICKHOUSE_OPENMETADATA_USER IDENTIFIED BY '$CLICKHOUSE_OPENMETADATA_PASSWORD';
+GRANT catalogage TO $CLICKHOUSE_OPENMETADATA_USER;
+SET DEFAULT ROLE catalogage TO $CLICKHOUSE_OPENMETADATA_USER;
 
 -- Utilisateur nominatif d'un analyste.
 CREATE USER IF NOT EXISTS $CLICKHOUSE_CEB_USER;
