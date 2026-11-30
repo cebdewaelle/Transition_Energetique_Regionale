@@ -180,3 +180,40 @@ models:
         description: Cumul des précipitations du jour, en mm, pondéré par la puissance hydraulique.
         data_tests:
           - not_null
+
+  - name: fait_parc_installe
+    description: >
+      Photo périodique du parc installé : une ligne par région, filière et version du registre
+      national des installations (date d'extraction). Table incrémentale, qui conserve les
+      versions successives du registre.
+    columns:
+      - name: code_region
+        description: Code INSEE de la région.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_region')
+                field: code_region
+      - name: code_filiere
+        description: Code de la filière.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_filiere')
+                field: code_filiere
+      - name: date_extraction
+        description: Date de chargement de la version du registre.
+        data_tests:
+          - not_null
+      - name: puissance_mw
+        description: Puissance installée, en MW.
+        data_tests:
+          - not_null
+      - name: nb_installations
+        description: Nombre d'installations, agrégats de moins de 36 kW détaillés.
+        data_tests:
+          - not_null
+      - name: nb_lignes_registre
+        description: Nombre de lignes du registre regroupées.
