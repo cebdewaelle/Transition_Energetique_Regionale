@@ -925,3 +925,34 @@ datamarts.
 décision sur les heures aberrantes.
 
 ------------------------------------------------------------------------------
+## 2026-11-30 (datamarts)
+
+**Objectif du jour** : premiers datamarts et décision sur les heures aberrantes.
+
+**Fait** :
+- **Colonne `est_suspecte`** dans `fait_energie_horaire` : vraie pour les 15 heures dont les
+  deux demi-heures se contredisent dans la source. Le test d'avertissement s'appuie sur
+  cette colonne, ce qui ne laisse qu'une définition d'une heure suspecte.
+- **`marts.mart_couverture_mensuelle`** (besoin B1) : 384 lignes, soit 12 régions × 32 mois.
+  Consommation et production en GWh, taux de couverture par les renouvelables, part de
+  chaque filière et nombre d'heures suspectes du mois. En 2025, la couverture va de 3 % en
+  Île-de-France à 58,4 % en Occitanie.
+- **`marts.mart_consommation_dju`** (besoin B2) : 11 688 lignes, soit 12 régions × 974 jours.
+  Consommation, consommation par habitant, DJU, températures, bioénergies et axes du
+  calendrier (week-end, saison, période de chauffe).
+- **14 tests dbt ajoutés**, soit 134 au total, dont une réconciliation de chaque datamart
+  avec sa table de faits.
+
+**Décisions prises** :
+- **Heures aberrantes conservées et signalées** : les exclure reposerait sur une
+  hypothèse. Elles sont marquées dans les faits et comptées dans le datamart mensuel, pour
+  qu'un analyste les voie sans lancer les tests.
+- **Datamarts en vues, dans un schéma `marts` séparé** : ils ne stockent rien de plus, et le
+  schéma séparé permettra de limiter l'accès des analystes aux seuls datamarts.
+- **Taux mensuels en rapports de sommes** : une moyenne de taux horaires donnerait trop de
+  poids aux heures de faible consommation.
+
+**Prochaine étape** : droits d'accès (rôle en lecture seule sur les datamarts, utilisateur
+technique pour dbt), puis la phase de test et la documentation d'E5.
+
+------------------------------------------------------------------------------
