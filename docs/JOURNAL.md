@@ -850,3 +850,45 @@ météo régionale pondérée.
 datamarts.
 
 ------------------------------------------------------------------------------
+## 2026-11-30 (suite)
+
+**Objectif du jour** : table de faits journalière de la couche Gold.
+
+**Fait** :
+- **`gold.fait_energie_journaliere`** : 11 688 lignes, soit 12 régions × 974 jours locaux.
+  Elle regroupe l'énergie consommée et produite (en MWh), le taux de couverture par les
+  renouvelables, les températures minimale et maximale, les DJU et les précipitations.
+- **Contrôle de vraisemblance** : la consommation de 2025 vaut 443,8 TWh pour les 12
+  régions, soit l'ordre de grandeur de la consommation française hors Corse.
+- **Premier résultat** : la corrélation entre la consommation journalière et les DJU va de
+  0,72 (Provence-Alpes-Côte d'Azur) à 0,90 (Île-de-France, Normandie).
+- **15 tests dbt ajoutés**, soit 111 au total, dont une réconciliation entre les faits
+  journaliers et les faits horaires.
+
+**Décisions prises** :
+- **DJU calculés par département, puis pondérés par la population** : à cause du seuil à
+  0, la moyenne des DJU n'est pas le DJU de la température moyenne. Avec un département à
+  22 °C et un autre à 14 °C, la moyenne des DJU vaut 2, alors que le DJU de la température
+  moyenne (18 °C) vaut 0.
+- **Jour local (Europe/Paris)** pour les agrégats journaliers, comme pour les DJU publiés en
+  France.
+
+**Difficultés rencontrées** :
+- **Énergie sous-estimée les jours de demi-heure vide** : la première version calculait
+  l'énergie du jour par `sum(consommation) * 0.5`. Or `sum()` ignore les valeurs vides : le
+  1er janvier 2026 dans toutes les régions, et le 23 août 2026 en Île-de-France, le jour
+  perdait environ 2 % de son énergie. Le test de réconciliation avec les faits horaires l'a
+  détecté. L'énergie du jour est désormais la somme des moyennes horaires, avec la même
+  règle qu'à l'heure : une demi-heure vide prend la valeur de sa voisine.
+- **Colonnes après plusieurs jointures** : dans ClickHouse, un `select e.*` après plusieurs
+  jointures garde le préfixe dans le nom des colonnes (`e.code_region`). Chaque colonne de
+  sortie est donc nommée explicitement.
+
+**Limites** :
+- **Jours d'octobre** : les deux demi-heures absentes de la source manquent aussi à
+  l'énergie du jour, soit 2 demi-heures sur 50.
+- **Premier jour de la période** : le 1er janvier 2024 n'a que 23 heures de météo.
+
+**Prochaine étape** : `fait_parc_installe`, puis les datamarts.
+
+------------------------------------------------------------------------------
