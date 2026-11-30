@@ -15,6 +15,7 @@ dependencies = [
     "dbt-core>=1.12.6",
     "fastapi>=0.150.0",
     "prefect>=3.9.1",
+    "prometheus-client>=0.26.0",
     "psycopg[binary]>=3.3.9",
     "pwdlib[argon2]>=0.4.2",
     "pyiceberg[pyarrow,pyiceberg-core]>=0.12.0",
