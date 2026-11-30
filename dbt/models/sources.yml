@@ -70,5 +70,21 @@ sources:
           - name: heure
             data_tests:
               - not_null
+      - name: eco2mix_temps_reel
+        identifier: bronze.eco2mix_temps_reel
+        columns:
+          - name: code_insee_region
+            data_tests:
+              - not_null
+          - name: date_heure
+            data_tests:
+              - not_null
+          # La règle de dédoublonnage repose sur ces deux colonnes.
+          - name: date_reception
+            data_tests:
+              - not_null
+          - name: offset_kafka
+            data_tests:
+              - not_null
       - name: registre
         identifier: bronze.registre
