@@ -72,7 +72,7 @@ def test_get_json_interroge_l_api_et_renvoie_la_reponse(monkeypatch):
     reponse = MagicMock()
     reponse.json.return_value = [{"code": "59"}]
     faux_get = MagicMock(return_value=reponse)
-    monkeypatch.setattr(departements.requests, "get", faux_get)
+    monkeypatch.setattr(departements.SESSION, "get", faux_get)
 
     resultat = departements._get_json("/regions/32/departements", params={"a": "b"})
 
@@ -87,10 +87,17 @@ def test_get_json_interroge_l_api_et_renvoie_la_reponse(monkeypatch):
 def test_get_json_propage_les_erreurs_http(monkeypatch):
     reponse = MagicMock()
     reponse.raise_for_status.side_effect = requests.HTTPError("503")
-    monkeypatch.setattr(departements.requests, "get", MagicMock(return_value=reponse))
+    monkeypatch.setattr(departements.SESSION, "get", MagicMock(return_value=reponse))
 
     with pytest.raises(requests.HTTPError):
         departements._get_json("/departements")
+
+
+def test_get_json_passe_par_la_session_qui_reessaie():
+    reessais = departements.SESSION.get_adapter("https://geo.api.gouv.fr").max_retries
+
+    assert reessais.total == 5
+    assert 503 in reessais.status_forcelist
 
 
 def test_recuperer_departements_construit_une_ligne_par_departement(monkeypatch):
