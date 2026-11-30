@@ -1,0 +1,11 @@
+code_filiere,libelle,est_renouvelable,code_variable
+SOLAI,Solaire,true,shortwave_radiation
+EOLIE,Éolien,true,wind_speed_100m
+HYDLQ,Hydraulique,true,precipitation
+BIOEN,Bioénergies,true,
+NUCLE,Nucléaire,false,
+THERM,Thermique non renouvelable,false,
+MARIN,Énergies marines,true,
+STOCK,Stockage non hydraulique,false,
+GEOTH,Géothermie,true,
+AUTRE,Autre,false,

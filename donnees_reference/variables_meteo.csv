@@ -1,0 +1,7 @@
+code_variable,libelle,unite,critere_ponderation
+temperature_2m,Température à 2 m,°C,population
+wind_speed_100m,Vitesse du vent à 100 m,m/s,puissance_eolienne
+shortwave_radiation,Rayonnement solaire reçu au sol,W/m²,puissance_solaire
+precipitation,Précipitations,mm,puissance_hydraulique
+snowfall,Chutes de neige,cm,puissance_hydraulique
+snow_depth,Épaisseur de neige au sol,m,puissance_hydraulique
