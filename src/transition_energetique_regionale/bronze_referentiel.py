@@ -6,7 +6,7 @@ import pyarrow as pa
 from dotenv import load_dotenv
 from psycopg.rows import dict_row
 
-from transition_energetique_regionale.catalogue import charger_catalogue
+from transition_energetique_regionale.catalogue import charger_catalogue, verifier_namespace
 from transition_energetique_regionale.departements import (
     CODES_REGIONS,
     NB_DEPARTEMENTS,
@@ -128,7 +128,7 @@ def ecrire_table(table: str, lignes: list[dict]) -> None:
     """
     donnees = pa.Table.from_pylist(lignes, schema=SCHEMAS[table])
     catalogue = charger_catalogue()
-    catalogue.create_namespace_if_not_exists("bronze")
+    verifier_namespace(catalogue, "bronze")
     iceberg = catalogue.create_table_if_not_exists(f"bronze.{table}", schema=SCHEMAS[table])
     iceberg.overwrite(donnees)
 

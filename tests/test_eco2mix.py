@@ -108,7 +108,8 @@ def test_ecrire_table_cree_la_table_avec_le_schema_du_parquet(monkeypatch):
 
     eco2mix.ecrire_table(donnees)
 
-    catalogue.create_namespace_if_not_exists.assert_called_once_with("bronze")
+    catalogue.namespace_exists.assert_called_once_with("bronze")
+    catalogue.create_namespace_if_not_exists.assert_not_called()
     catalogue.create_table_if_not_exists.assert_called_once_with(
         "bronze.eco2mix_regional", schema=donnees.schema
     )

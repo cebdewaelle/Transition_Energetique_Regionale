@@ -8,7 +8,7 @@ from pyiceberg.expressions import And, EqualTo, GreaterThanOrEqual, LessThan
 from pyiceberg.table import Table
 from pyiceberg.transforms import MonthTransform
 
-from transition_energetique_regionale.catalogue import charger_catalogue
+from transition_energetique_regionale.catalogue import charger_catalogue, verifier_namespace
 from transition_energetique_regionale.odre import creer_session
 
 API_METEO = "https://archive-api.open-meteo.com/v1/archive"
@@ -174,7 +174,7 @@ def ouvrir_table() -> Table:
         Table: La table Iceberg.
     """
     catalogue = charger_catalogue()
-    catalogue.create_namespace_if_not_exists("bronze")
+    verifier_namespace(catalogue, "bronze")
     table = catalogue.create_table_if_not_exists("bronze.meteo_horaire", schema=SCHEMA)
 
     if not table.spec().fields:
