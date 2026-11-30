@@ -30,16 +30,21 @@ def etapes(monkeypatch):
     monkeypatch.setattr(
         pipeline, "lancer_dbt", lambda commande: appels.append(("dbt", commande))
     )
+    monkeypatch.setattr(
+        pipeline, "declencher_catalogue", lambda: appels.append(("catalogue",))
+    )
     return appels
 
 
-def test_le_flow_enchaine_ingestion_run_et_test(etapes):
+def test_le_flow_enchaine_ingestion_dbt_puis_catalogue(etapes):
     pipeline.pipeline_meteo.fn("2024-01-01", "2024-01-31")
 
     assert etapes == [
         ("ingerer", "2024-01-01", "2024-01-31"),
         ("dbt", "run"),
         ("dbt", "test"),
+        ("dbt", "docs generate"),
+        ("catalogue",),
     ]
 
 
