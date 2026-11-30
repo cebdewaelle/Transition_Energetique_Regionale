@@ -1,0 +1,133 @@
+# Tests unitaires des règles d'alerte : promtool simule des métriques minute par minute et vérifie
+# chaque alerte au bon moment.
+#   docker run --rm -v "$PWD/docker/monitoring:/etc/prometheus:ro" --entrypoint promtool \
+#     prom/prometheus:v3.5.0 test rules /etc/prometheus/tests/alertes_test.yml
+rule_files:
+  - ../alertes.yml
+
+evaluation_interval: 1m
+
+tests:
+  # Un service qui ne répond plus déclenche l'alerte au bout d'une minute, pas avant.
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{service="clickhouse", instance="http://clickhouse:8123/ping"}'
+        values: '1 1 0 0 0 0'
+      - series: 'probe_success{service="rustfs", instance="http://rustfs:9000/health"}'
+        values: '1 1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: ServiceIndisponible
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: ServiceIndisponible
+        exp_alerts:
+          - exp_labels: {gravite: critique, service: clickhouse, instance: "http://clickhouse:8123/ping"}
+            exp_annotations:
+              resume: "Le service clickhouse ne répond plus"
+              description: "La page de santé de clickhouse (http://clickhouse:8123/ping) ne répond plus depuis plus d'une minute."
+
+  # Un service qui revient avant une minute ne déclenche rien.
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{service="polaris", instance="http://polaris:8182/q/health"}'
+        values: '1 0 1 1 1'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: ServiceIndisponible
+        exp_alerts: []
+
+  # Retard du consommateur : 600 messages en attente pendant plus de 10 minutes.
+  - interval: 1m
+    input_series:
+      - series: 'redpanda_kafka_max_offset{redpanda_topic="eco2mix-temps-reel", redpanda_partition="0"}'
+        values: '1000x30'
+      - series: 'redpanda_kafka_consumer_group_committed_offset{redpanda_group="ecriture-bronze", redpanda_topic="eco2mix-temps-reel", redpanda_partition="0"}'
+        values: '400x30'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: RetardConsommateur
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: RetardConsommateur
+        exp_alerts:
+          - exp_labels: {gravite: avertissement}
+            exp_annotations:
+              resume: "Le consommateur temps réel prend du retard"
+              description: "Plus de 500 messages attendent d'être écrits dans le lac depuis 10 minutes (600 messages)."
+      - eval_time: 25m
+        alertname: ConsommateurArrete
+        exp_alerts:
+          - exp_labels: {gravite: critique}
+            exp_annotations:
+              resume: "Le consommateur temps réel est arrêté"
+              description: "Des messages attendent depuis 20 minutes sans être écrits : le consommateur ne tourne plus."
+
+  # Un consommateur qui suit (retard ramené à 0 à chaque lot) ne déclenche rien.
+  - interval: 1m
+    input_series:
+      - series: 'redpanda_kafka_max_offset{redpanda_topic="eco2mix-temps-reel", redpanda_partition="0"}'
+        values: '100 109 109 218 218 327 327 436 436 545 545 654 654 763 763 872 872 981 981 1090 1090 1199 1199 1308 1308'
+      - series: 'redpanda_kafka_consumer_group_committed_offset{redpanda_group="ecriture-bronze", redpanda_topic="eco2mix-temps-reel", redpanda_partition="0"}'
+        values: '100 100 109 109 218 218 327 327 436 436 545 545 654 654 763 763 872 872 981 981 1090 1090 1199 1199 1308'
+    alert_rule_test:
+      - eval_time: 24m
+        alertname: ConsommateurArrete
+        exp_alerts: []
+
+  # Un flow en échec déclenche aussitôt l'alerte ; un flow réussi, non.
+  - interval: 1m
+    input_series:
+      - series: 'pipeline_dernier_statut{job="pipeline-meteo"}'
+        values: '1 1 0'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: TraitementBatchEnEchec
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: TraitementBatchEnEchec
+        exp_alerts:
+          - exp_labels: {gravite: critique, job: pipeline-meteo}
+            exp_annotations:
+              resume: "Le dernier passage du flow pipeline-meteo a échoué"
+              description: "Voir l'interface de Prefect (http://localhost:4200) pour le détail de l'erreur."
+
+  # Aucun passage réussi du producteur depuis plus d'une heure (dernière réussite à t = 0).
+  - interval: 1m
+    input_series:
+      - series: 'pipeline_derniere_reussite_timestamp_seconds{job="pipeline-temps-reel"}'
+        values: '0x70'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: TempsReelInterrompu
+        exp_alerts: []
+      - eval_time: 65m
+        alertname: TempsReelInterrompu
+        exp_alerts:
+          - exp_labels: {gravite: critique, job: pipeline-temps-reel}
+            exp_annotations:
+              resume: "Aucun passage réussi du producteur temps réel depuis une heure"
+              description: "Le producteur passe normalement tous les quarts d'heure : vérifier que Prefect tourne."
+
+  # Disque presque plein et mémoire presque épuisée pendant plus de 5 minutes.
+  - interval: 1m
+    input_series:
+      - series: 'node_filesystem_avail_bytes{mountpoint="/"}'
+        values: '5x10'
+      - series: 'node_filesystem_size_bytes{mountpoint="/"}'
+        values: '100x10'
+      - series: 'node_memory_MemAvailable_bytes'
+        values: '50x10'
+      - series: 'node_memory_MemTotal_bytes'
+        values: '100x10'
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: EspaceDisqueFaible
+        exp_alerts:
+          - exp_labels: {gravite: avertissement, mountpoint: "/"}
+            exp_annotations:
+              resume: "Moins de 10 % d'espace disque libre"
+              description: "Il reste 5% d'espace libre sur le disque du lac."
+      - eval_time: 7m
+        alertname: MemoireFaible
+        exp_alerts: []

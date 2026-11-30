@@ -5,6 +5,7 @@ from dotenv import load_dotenv
 from prefect import flow, get_run_logger, serve, task
 from datetime import date, timedelta
 from transition_energetique_regionale.open_meteo import ingerer_periode
+from transition_energetique_regionale.supervision import a_l_echec, a_la_reussite
 from transition_energetique_regionale.temps_reel_producteur import publier_temps_reel
 
 DOSSIER_DBT = Path(__file__).resolve().parents[2] / "dbt"
@@ -26,7 +27,7 @@ def lancer_dbt(commande: str) -> None:
         raise RuntimeError(f"dbt {commande} a échoué")
 
 
-@flow(name="pipeline-meteo", log_prints=True)
+@flow(name="pipeline-meteo", log_prints=True, on_completion=[a_la_reussite], on_failure=[a_l_echec])
 def pipeline_meteo(debut: str | None = None, fin: str | None = None) -> None:
     if debut is None or fin is None:
         today = date.today()
@@ -47,7 +48,7 @@ def publier() -> int:
     return publier_temps_reel()
 
 
-@flow(name="pipeline-temps-reel", log_prints=True)
+@flow(name="pipeline-temps-reel", log_prints=True, on_completion=[a_la_reussite], on_failure=[a_l_echec])
 def pipeline_temps_reel() -> int:
     """Un passage du producteur temps réel : les 3 dernières heures d'éCO2mix vers Redpanda.
 

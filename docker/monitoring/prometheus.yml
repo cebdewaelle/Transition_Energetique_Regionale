@@ -1,0 +1,75 @@
+# Collecte des métriques du lac et de la machine, toutes les 15 secondes.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - /etc/prometheus/alertes.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  # Disque, mémoire et CPU de la machine.
+  - job_name: machine
+    static_configs:
+      - targets: ["node-exporter:9100"]
+
+  # Retard du consommateur : dernier offset du topic et position validée du groupe.
+  - job_name: redpanda
+    metrics_path: /public_metrics
+    static_configs:
+      - targets: ["redpanda:9644"]
+
+  - job_name: polaris
+    metrics_path: /q/metrics
+    static_configs:
+      - targets: ["polaris:8182"]
+
+  # Dernière réussite et dernier échec des flows Prefect, poussés à la fin de chaque passage.
+  - job_name: pushgateway
+    honor_labels: true
+    static_configs:
+      - targets: ["pushgateway:9091"]
+
+  # État des services : la blackbox interroge la page de santé de chacun.
+  - job_name: sante_services
+    metrics_path: /probe
+    params:
+      module: [http_2xx]
+    static_configs:
+      - targets: ["http://rustfs:9000/health"]
+        labels: {service: rustfs}
+      - targets: ["http://polaris:8182/q/health"]
+        labels: {service: polaris}
+      - targets: ["http://clickhouse:8123/ping"]
+        labels: {service: clickhouse}
+      - targets: ["http://redpanda:9644/v1/status/ready"]
+        labels: {service: redpanda}
+      - targets: ["http://redpanda-console:8080/"]
+        labels: {service: redpanda-console}
+      - targets: ["http://prefect-server:4200/api/health"]
+        labels: {service: prefect}
+    relabel_configs: &sonde
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+
+  # PostgreSQL n'a pas de page de santé HTTP : la blackbox vérifie qu'il accepte les connexions.
+  - job_name: sante_postgres
+    metrics_path: /probe
+    params:
+      module: [tcp_connect]
+    static_configs:
+      - targets: ["postgres:5432"]
+        labels: {service: postgres}
+    relabel_configs: *sonde
