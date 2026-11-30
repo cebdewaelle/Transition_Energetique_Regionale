@@ -1,0 +1,131 @@
+# Catalogue de données : OpenMetadata 2.1.1, sans son Airflow.
+#
+# Tiré du fichier officiel (docker-compose-postgres.yml de la version 2.1.1-release) et allégé :
+# les connecteurs ne tournent pas dans le conteneur « ingestion » (Airflow) d'OpenMetadata, mais
+# sont lancés par Prefect (flow pipeline-catalogue). PIPELINE_SERVICE_CLIENT_ENABLED=false
+# désactive ce client côté serveur.
+#
+# Démarré avec le reste du stack grâce à COMPOSE_FILE dans .env :
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.catalogue.yml
+
+x-openmetadata-env: &openmetadata-env
+  OPENMETADATA_CLUSTER_NAME: openmetadata
+  SERVER_HOST_API_URL: http://om-server:8585/api
+  LOG_LEVEL: INFO
+  # Base de données
+  DB_DRIVER_CLASS: org.postgresql.Driver
+  DB_SCHEME: postgresql
+  DB_PARAMS: allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=UTC
+  DB_HOST: om-postgres
+  DB_PORT: 5432
+  OM_DATABASE: openmetadata_db
+  DB_USER: openmetadata_user
+  DB_USER_PASSWORD: ${OPENMETADATA_DB_PASSWORD}
+  # Recherche
+  SEARCH_TYPE: elasticsearch
+  ELASTICSEARCH_HOST: om-elasticsearch
+  ELASTICSEARCH_PORT: 9200
+  ELASTICSEARCH_SCHEME: http
+  # Authentification par mot de passe ; les jetons sont signés avec une paire de clés propre à
+  # cette installation (service om-cles), et non avec celle livrée dans l'image, qui est publique.
+  AUTHENTICATION_PROVIDER: basic
+  AUTHORIZER_CLASS_NAME: org.openmetadata.service.security.DefaultAuthorizer
+  AUTHORIZER_REQUEST_FILTER: org.openmetadata.service.security.JwtFilter
+  AUTHORIZER_ADMIN_PRINCIPALS: "[admin]"
+  AUTHORIZER_INGESTION_PRINCIPALS: "[ingestion-bot]"
+  AUTHORIZER_PRINCIPAL_DOMAIN: open-metadata.org
+  RSA_PUBLIC_KEY_FILE_PATH: /cles/public_key.der
+  RSA_PRIVATE_KEY_FILE_PATH: /cles/private_key.der
+  # Chiffrement des secrets de connexion stockés dans la base
+  FERNET_KEY: ${OPENMETADATA_FERNET_KEY}
+  # Pas d'Airflow : les connecteurs sont lancés par Prefect
+  PIPELINE_SERVICE_CLIENT_ENABLED: "false"
+
+services:
+  om-cles:
+    # Génère, une seule fois, la paire de clés qui signe les jetons d'OpenMetadata.
+    image: postgres:15.20
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        set -e
+        if [ -f /cles/private_key.der ]; then echo "Clés déjà présentes"; exit 0; fi
+        openssl genrsa -out /tmp/cle.pem 2048 2>/dev/null
+        openssl pkcs8 -topk8 -inform PEM -outform DER -nocrypt -in /tmp/cle.pem -out /cles/private_key.der
+        openssl rsa -in /tmp/cle.pem -pubout -outform DER -out /cles/public_key.der 2>/dev/null
+        rm /tmp/cle.pem
+        chown 65532:65532 /cles/*.der && chmod 400 /cles/*.der
+        echo "Clés créées"
+    user: root
+    volumes:
+      - openmetadata-cles:/cles
+
+  om-postgres:
+    image: postgres:15.20
+    restart: unless-stopped
+    command: "--work_mem=10MB"
+    environment:
+      POSTGRES_USER: openmetadata_user
+      POSTGRES_PASSWORD: ${OPENMETADATA_DB_PASSWORD}
+      POSTGRES_DB: openmetadata_db
+    volumes:
+      - openmetadata-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U openmetadata_user -d openmetadata_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  om-elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.3.0
+    restart: unless-stopped
+    environment:
+      - discovery.type=single-node
+      - ES_JAVA_OPTS=-Xms1024m -Xmx1024m
+      - xpack.security.enabled=false
+    volumes:
+      - openmetadata-recherche:/usr/share/elasticsearch/data
+    healthcheck:
+      test: "curl -s http://localhost:9200/_cluster/health | grep -qE '\"status\":\"(green|yellow)\"'"
+      interval: 15s
+      timeout: 10s
+      retries: 10
+
+  om-migrate:
+    # Crée ou met à jour le schéma de la base, puis s'arrête.
+    image: docker.getcollate.io/openmetadata/server:2.1.1
+    command: "./bootstrap/openmetadata-ops.sh migrate"
+    environment: *openmetadata-env
+    volumes:
+      - openmetadata-cles:/cles:ro
+    depends_on:
+      om-cles:
+        condition: service_completed_successfully
+      om-postgres:
+        condition: service_healthy
+      om-elasticsearch:
+        condition: service_healthy
+
+  om-server:
+    image: docker.getcollate.io/openmetadata/server:2.1.1
+    restart: unless-stopped
+    environment: *openmetadata-env
+    ports:
+      - "127.0.0.1:8585:8585"
+      - "127.0.0.1:8586:8586"
+    volumes:
+      - openmetadata-cles:/cles:ro
+    depends_on:
+      om-migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8586/healthcheck"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 60s
+
+volumes:
+  openmetadata-cles:
+  openmetadata-postgres:
+  openmetadata-recherche:
