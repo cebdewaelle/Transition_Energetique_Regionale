@@ -1329,3 +1329,80 @@ l'administrateur de Polaris (E7, droits d'alimentation du lac).
 **Prochaine étape** : le monitoring (Prometheus et Grafana) et son alerte.
 
 ------------------------------------------------------------------------------
+## 2026-11-30 (monitoring)
+
+**Objectif du jour** : superviser le lac de données et alerter en cas de panne (E7).
+
+**Fait** :
+- **Prometheus** collecte toutes les 15 secondes :
+  - la machine (disque, mémoire, CPU), par node-exporter ;
+  - les métriques natives de Redpanda (dont le retard du consommateur) et de Polaris ;
+  - la santé de 7 services (RustFS, Polaris, ClickHouse, Redpanda, sa console, Prefect, PostgreSQL),
+    sondés par blackbox-exporter.
+
+  Au total, 12 cibles.
+- **Les flows Prefect signalent leur fin** : un crochet de réussite et un crochet d'échec
+  (`supervision.py`) poussent vers le Pushgateway le statut du dernier passage et son heure.
+- **9 règles d'alerte**, avec une gravité, un résumé et une description :
+  - service indisponible ;
+  - cible injoignable ;
+  - retard du consommateur, et consommateur arrêté ;
+  - traitement batch en échec, et temps réel interrompu depuis une heure ;
+  - disque, mémoire et CPU.
+- **Alertmanager** regroupe les alertes par nom et par service, et les envoie par e-mail à
+  l'équipe data, avec un second e-mail au retour à la normale. Les e-mails arrivent dans Mailpit,
+  un serveur SMTP local.
+- **Grafana** : le tableau « Supervision du lac de données » est provisionné depuis le dépôt,
+  avec sa source de données. Il montre l'état des services, les alertes actives, les ressources
+  de la machine, le retard du consommateur et l'âge de la dernière réussite de chaque flow.
+- **Démonstration réelle** :
+  - ClickHouse arrêté : l'e-mail `[FIRING] ServiceIndisponible clickhouse` arrive 1 min 37 plus tard ;
+  - ClickHouse redémarré : l'e-mail `[RESOLVED]` arrive 1 minute plus tard ;
+  - flow météo lancé sur une période future, donc en échec : l'alerte `TraitementBatchEnEchec`
+    et son e-mail suivent.
+- **Tests** :
+  - 233 tests Python, dont 13 ajoutés : envoi des métriques, Pushgateway indisponible, crochets
+    branchés sur les deux flows ;
+  - validité des configurations, avec `promtool check config` et `amtool check-config` ;
+  - tests des règles avec `promtool test rules`, qui simule des métriques minute par minute.
+
+**Décisions prises** :
+- **Prometheus, Alertmanager et Grafana** : c'est la pile standard. Redpanda et Polaris exposent
+  déjà leurs métriques à son format, sans adaptateur.
+- **Pushgateway pour les flows** : un flow est un traitement court, que Prometheus ne peut pas
+  interroger. L'envoi utilise `pushadd`, qui ne remplace que les métriques envoyées : un échec
+  conserve l'heure de la dernière réussite.
+- **Un Pushgateway indisponible ne fait pas échouer un flow** : la supervision ne doit pas
+  arrêter ce qu'elle surveille. L'erreur est seulement journalisée.
+- **Des délais `for` avant chaque alerte** (de 1 à 20 minutes) : un redémarrage ou un pic bref ne
+  doivent pas déclencher d'e-mail.
+- **Le retard du consommateur se calcule côté Redpanda** (dernier offset du topic moins offset
+  validé du groupe), sans instrumenter le consommateur. L'alerte survit ainsi à l'arrêt de ce
+  dernier, qui est justement le cas à détecter.
+- **Mailpit plutôt qu'un vrai serveur de messagerie** : la chaîne complète se démontre en local,
+  sans identifiants externes. Passer à un vrai SMTP ne change que le bloc `global` d'Alertmanager.
+- **Tous les ports liés à `127.0.0.1`**, et Grafana sans inscription ni accès anonyme.
+
+**Difficultés rencontrées** :
+- **node-exporter sous WSL2** : le montage de `/` en `rslave` est refusé. Un montage simple, en
+  lecture seule, suffit pour le disque et la mémoire.
+- **Postgres ne parle pas HTTP** : il est sondé par une simple connexion TCP.
+
+**Limites** :
+- **Pas de haute disponibilité** : Prometheus et Alertmanager sont seuls. Une panne de Prometheus
+  coupe les alertes, sans que rien ne le signale.
+- **Pas de métriques internes à ClickHouse ni à PostgreSQL** (requêtes lentes, connexions) : seule
+  leur disponibilité est suivie.
+- **Le mot de passe administrateur de Grafana** n'est lu qu'à la première installation : le changer
+  ensuite passe par Grafana lui-même.
+- **Les alertes partent par e-mail seulement**, sans astreinte ni escalade.
+
+**Références** :
+- Prometheus, règles d'alerte et tests unitaires : https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/
+- Pushgateway, quand l'utiliser : https://prometheus.io/docs/practices/pushing/
+- Prefect, crochets d'état : https://docs.prefect.io/v3/advanced/state-change-hooks
+- Redpanda, métriques publiques : https://docs.redpanda.com/current/reference/public-metrics-reference/
+
+**Prochaine étape** : OpenMetadata par-dessus Polaris (catalogue et lignage).
+
+------------------------------------------------------------------------------
