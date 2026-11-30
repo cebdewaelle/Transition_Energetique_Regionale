@@ -71,6 +71,16 @@ models:
         description: Saison météorologique.
       - name: est_periode_chauffe
         description: Vrai d'octobre à mai.
+      - name: est_ferie
+        description: Vrai pour un jour férié national.
+        data_tests:
+          - not_null
+      - name: nom_ferie
+        description: Nom du jour férié national, vide pour un autre jour.
+      - name: type_jour
+        description: férié, dimanche, samedi ou ouvré.
+        data_tests:
+          - not_null
       - name: consommation_mwh
         description: Énergie consommée dans la journée, en MWh.
         data_tests:

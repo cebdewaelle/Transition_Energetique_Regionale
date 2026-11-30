@@ -65,6 +65,25 @@ models:
         description: Saison météorologique (hiver = décembre à février).
       - name: est_periode_chauffe
         description: Vrai d'octobre à mai.
+      - name: est_ferie
+        description: Vrai pour un jour férié national (scraping de Wikipédia).
+        data_tests:
+          - not_null
+      - name: est_ferie_alsace_moselle
+        description: >
+          Vrai pour un jour férié en Moselle, dans le Bas-Rhin et le Haut-Rhin : les fériés
+          nationaux, plus le Vendredi saint et la Saint-Étienne.
+        data_tests:
+          - not_null
+      - name: nom_ferie
+        description: Nom du jour férié national, vide pour un autre jour.
+      - name: type_jour
+        description: férié, dimanche, samedi ou ouvré, pour comparer la consommation des jours fériés et des dimanches.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['férié', 'dimanche', 'samedi', 'ouvré']
 
   - name: fait_energie_horaire
     description: >
