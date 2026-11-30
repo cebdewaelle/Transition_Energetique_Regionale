@@ -2,7 +2,6 @@ name: transition_energetique_regionale
 version: "1.0.0"
 profile: transition_energetique_regionale
 model-paths: ["models"]
-seed-paths: ["seeds"]
 
 # Période d'analyse commune à toutes les sources, en jours locaux (Europe/Paris).
 vars:
@@ -23,14 +22,3 @@ models:
       # La vue s'exécute avec les droits de dbt : un analyste n'a besoin d'aucun droit sur gold.
       +sql_security: definer
       +definer: "{{ env_var('CLICKHOUSE_DBT_USER') }}"
-
-seeds:
-  transition_energetique_regionale:
-    +schema: gold
-    dim_filiere:
-      +column_types:
-        code_filiere: String
-        libelle: String
-        colonne_eco2mix: Nullable(String)
-        est_renouvelable: Bool
-        variable_meteo: Nullable(String)
