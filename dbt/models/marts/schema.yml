@@ -1,6 +1,27 @@
 version: 2
 
 models:
+  - name: mart_regions
+    description: >
+      Liste des 12 régions métropolitaines couvertes par éCO2mix, pour les analystes et l'API,
+      qui n'ont pas accès à la couche gold.
+    columns:
+      - name: code_region
+        description: Code INSEE de la région.
+        data_tests:
+          - not_null
+          - unique
+      - name: nom_region
+        description: Nom de la région.
+        data_tests:
+          - not_null
+      - name: population
+        description: Population de la région.
+        data_tests:
+          - not_null
+      - name: nb_departements
+        description: Nombre de départements de la région.
+
   - name: mart_couverture_mensuelle
     description: >
       Datamart du besoin B1 : couverture de la consommation par les renouvelables, par région

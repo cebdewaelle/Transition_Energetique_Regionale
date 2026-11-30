@@ -1,0 +1,507 @@
+{
+  "info": {
+    "name": "Transition énergétique régionale — démonstration de l'API",
+    "description": "Cas de démonstration des règles d'accès de l'API (C12). À lancer dans l'ordre : les deux premières requêtes de jeton enregistrent les jetons dans les variables de la collection. Les identifiants et mots de passe se renseignent dans un environnement Postman local, jamais dans ce fichier versionné.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://127.0.0.1:8000"
+    },
+    {
+      "key": "jeton_partenaire",
+      "value": ""
+    },
+    {
+      "key": "jeton_analyste",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Supervision",
+      "item": [
+        {
+          "name": "Santé, sans authentification",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/sante",
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Authentification",
+      "item": [
+        {
+          "name": "Jeton partenaire",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "username",
+                  "value": "{{partenaire_identifiant}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{partenaire_mot_de_passe}}",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": "{{base_url}}/jeton"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) { pm.collectionVariables.set(\"jeton_partenaire\", pm.response.json().access_token); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Jeton analyste",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "username",
+                  "value": "{{analyste_identifiant}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{analyste_mot_de_passe}}",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": "{{base_url}}/jeton"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) { pm.collectionVariables.set(\"jeton_analyste\", pm.response.json().access_token); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mauvais mot de passe : refusé (401)",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "username",
+                  "value": "{{analyste_identifiant}}",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "mot-de-passe-faux",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": "{{base_url}}/jeton"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Régions sans jeton : refusé (401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/regions",
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Profil partenaire (agrégats mensuels)",
+      "item": [
+        {
+          "name": "Régions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/regions",
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jeton_partenaire}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Couverture mensuelle de la Normandie en 2025",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/regions/28/couverture?debut=2025-01-01&fin=2025-12-31",
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jeton_partenaire}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Couverture annuelle des 12 régions en 2025",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/couverture/2025",
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jeton_partenaire}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Détail journalier : refusé au partenaire (403)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/regions/28/consommation",
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jeton_partenaire}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Profil analyste (détail journalier)",
+      "item": [
+        {
+          "name": "Jours fériés 2025 en Normandie",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/regions/28/consommation?type_jour=f%C3%A9ri%C3%A9&debut=2025-01-01&fin=2025-12-31",
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jeton_analyste}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pagination : 10 jours à partir du 11e",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/regions/28/consommation?limite=10&decalage=10",
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jeton_analyste}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. Erreurs de requête",
+      "item": [
+        {
+          "name": "Région inconnue (404)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/regions/99/couverture",
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jeton_analyste}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Année sans données (404)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/couverture/2019",
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jeton_analyste}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Code de région invalide (422)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/regions/abc/couverture",
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jeton_analyste}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 422\", () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Période inversée (422)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{base_url}}/regions/28/couverture?debut=2025-12-01&fin=2025-01-01",
+            "description": "",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jeton_analyste}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 422\", () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
