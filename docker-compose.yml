@@ -234,6 +234,53 @@ services:
       timeout: 3s
       retries: 20
 
+  # Bus de messages du flux temps réel, compatible avec l'API Kafka, sur un seul nœud.
+  # Exemple officiel : https://docs.redpanda.com/current/get-started/quick-start/
+  redpanda:
+    image: redpandadata/redpanda:v26.1.21
+    command:
+      - redpanda
+      - start
+      - --kafka-addr=internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr=internal://redpanda:9092,external://localhost:19092
+      - --rpc-addr=redpanda:33145
+      - --advertise-rpc-addr=redpanda:33145
+      - --mode=dev-container
+      - --smp=1
+      - --memory=1G
+    ports:
+      # Pour les scripts Python de l'hôte, sur la machine locale seulement.
+      - "127.0.0.1:19092:19092"
+    volumes:
+      - redpanda-data:/var/lib/redpanda/data
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -E 'Healthy:.+true'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  redpanda-setup:
+    image: redpandadata/redpanda:v26.1.21
+    depends_on:
+      redpanda:
+        condition: service_healthy
+    volumes:
+      - ./docker/redpanda/:/redpanda:ro
+    entrypoint: ["/bin/sh", "/redpanda/create-topics.sh"]
+
+  # Interface web : topics, messages et retard des consommateurs.
+  redpanda-console:
+    image: redpandadata/console:v3.14.0
+    depends_on:
+      redpanda:
+        condition: service_healthy
+    environment:
+      KAFKA_BROKERS: redpanda:9092
+      REDPANDA_ADMINAPI_ENABLED: "true"
+      REDPANDA_ADMINAPI_URLS: http://redpanda:9644
+    ports:
+      - "127.0.0.1:8080:8080"
+
   prefect-server:
     image: prefecthq/prefect:3.9.1-python3.12
     command: prefect server start --host 0.0.0.0
@@ -249,6 +296,7 @@ services:
       
 
 volumes:
+  redpanda-data:
   rustfs-data:
   postgres-data:
   clickhouse-data:

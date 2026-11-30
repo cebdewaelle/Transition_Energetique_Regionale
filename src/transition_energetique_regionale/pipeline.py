@@ -2,9 +2,10 @@ import subprocess
 from pathlib import Path
 
 from dotenv import load_dotenv
-from prefect import flow, get_run_logger, task
+from prefect import flow, get_run_logger, serve, task
 from datetime import date, timedelta
 from transition_energetique_regionale.open_meteo import ingerer_periode
+from transition_energetique_regionale.temps_reel_producteur import publier_temps_reel
 
 DOSSIER_DBT = Path(__file__).resolve().parents[2] / "dbt"
 
@@ -41,6 +42,22 @@ def pipeline_meteo(debut: str | None = None, fin: str | None = None) -> None:
     lancer_dbt("test")
 
 
+@task(retries=2, retry_delay_seconds=60)
+def publier() -> int:
+    return publier_temps_reel()
+
+
+@flow(name="pipeline-temps-reel", log_prints=True)
+def pipeline_temps_reel() -> int:
+    """Un passage du producteur temps réel : les 3 dernières heures d'éCO2mix vers Redpanda.
+
+    Le consommateur, lui, tourne en continu à part : il n'est pas lancé par Prefect.
+    """
+    nombre = publier()
+    get_run_logger().info(f"{nombre} relevés publiés")
+    return nombre
+
+
 def mois_precedent(date_ref: date) -> tuple[str, str]:
     first_day_of_current_month = date_ref.replace(day=1)
     last_day_of_previous_month = first_day_of_current_month - timedelta(days=1)
@@ -54,4 +71,8 @@ def mois_precedent(date_ref: date) -> tuple[str, str]:
 
 if __name__ == "__main__":
     load_dotenv()
-    pipeline_meteo.serve(name="mensuel", cron="0 6 10 * *")
+    serve(
+        pipeline_meteo.to_deployment(name="mensuel", cron="0 6 10 * *"),
+        # La source est mise à jour tous les quarts d'heure, avec environ 25 minutes de retard.
+        pipeline_temps_reel.to_deployment(name="quart-d-heure", interval=900),
+    )

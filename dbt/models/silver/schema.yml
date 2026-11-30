@@ -279,3 +279,47 @@ models:
           - not_null
       - name: nb_departements
         description: Nombre de départements entrés dans la moyenne, pour contrôler qu'aucun ne manque.
+
+  - name: silver_eco2mix_temps_reel
+    description: >
+      Consommation et production d'électricité par région, au pas de 15 minutes, en UTC, issues du
+      flux temps réel (bronze.eco2mix_temps_reel, alimentée par Redpanda). Données provisoires de RTE.
+      Une ligne par région et par quart d'heure : la valeur reçue en dernier.
+    columns:
+      - name: code_region
+        description: Code INSEE de la région.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: source('bronze', 'ref_regions')
+                field: code_region
+      - name: nom_region
+        description: Nom de la région.
+      - name: horodatage
+        description: Début du quart d'heure de la mesure, en UTC.
+        data_tests:
+          - not_null
+      - name: nature
+        description: Statut des données, toujours « Données temps réel ».
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['Données temps réel']
+      - name: consommation
+        description: Consommation, en MW.
+        data_tests:
+          - not_null
+      - name: pompage
+        description: Consommation des stations de pompage, en MW, convertie du texte de la source.
+      - name: stockage_batterie
+        description: Stockage par batteries, en MW, converti du texte de la source.
+      - name: destockage_batterie
+        description: Déstockage par batteries, en MW, converti du texte de la source.
+      - name: date_publication
+        description: Heure de publication du relevé dans Redpanda par le producteur.
+      - name: date_reception
+        description: Heure de réception du message par le consommateur, qui sert à garder la dernière valeur.
+        data_tests:
+          - not_null
+
