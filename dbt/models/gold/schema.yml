@@ -18,6 +18,31 @@ models:
       - name: population
         description: Population de la région, somme de celle de ses départements.
 
+  - name: dim_filiere
+    description: >
+      Dimension des filières de production et de stockage, issue de la base de référence
+      PostgreSQL (via bronze.ref_filieres), avec la variable météo qui explique leur production.
+    columns:
+      - name: code_filiere
+        description: Code de la filière, identique à celui du registre des installations.
+        data_tests:
+          - not_null
+          - unique
+      - name: libelle
+        description: Libellé de la filière.
+        data_tests:
+          - not_null
+      - name: est_renouvelable
+        description: Vrai pour une filière renouvelable.
+        data_tests:
+          - not_null
+      - name: code_variable
+        description: Variable météo qui explique la production de la filière, vide si aucune.
+      - name: libelle_variable
+        description: Libellé de cette variable météo.
+      - name: critere_ponderation
+        description: Critère de pondération régionale de cette variable.
+
   - name: dim_date
     description: Dimension calendrier, un jour local (Europe/Paris) par ligne sur la période d'analyse.
     columns:
