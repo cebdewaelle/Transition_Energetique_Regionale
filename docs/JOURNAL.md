@@ -956,3 +956,40 @@ décision sur les heures aberrantes.
 technique pour dbt), puis la phase de test et la documentation d'E5.
 
 ------------------------------------------------------------------------------
+## 2026-11-30 (accès)
+
+**Objectif du jour** : droits d'accès à l'entrepôt pour dbt et pour les analystes.
+
+**Fait** :
+- **Gestion des accès par SQL activée** dans ClickHouse
+  (`CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT`) : jusqu'ici, tout passait par l'administrateur.
+- **Deux rôles** : `transformation` (lecture des sources Iceberg, écriture dans `silver`,
+  `gold` et `marts`) et `analyste` (lecture des seuls datamarts).
+- **Deux utilisateurs** : `clickhouseDbt`, l'utilisateur technique de dbt, et `clickhouseCeb`,
+  l'accès nominatif d'un analyste. Les droits vont aux rôles, et chaque utilisateur reçoit un
+  rôle.
+- **Script `docker/clickhouse/create-access.sh`**, idempotent, lancé à l'initialisation d'un
+  volume neuf et relançable à la main. Vérifié sur le volume existant et sur un volume vide.
+- **dbt passe par son utilisateur technique** : le `dbt build` complet fonctionne avec les
+  seuls droits du rôle `transformation`.
+- **Matrice des accès testée** par `docker/clickhouse/tester-acces.sh` : 12 cas sur 12
+  conformes, autorisés comme refusés.
+
+**Décisions prises** :
+- **Datamarts en vues `SQL SECURITY DEFINER`** : par défaut, une vue ClickHouse s'exécute avec
+  les droits de celui qui l'interroge. Un analyste limité à `marts` aurait donc besoin de
+  droits sur `gold`. Avec `DEFINER`, la vue s'exécute avec les droits de dbt.
+- **Schéma par défaut du profil dbt réglé sur `silver`** : dbt-clickhouse crée la base par
+  défaut de la connexion si elle n'existe pas, ce qui demandait des droits sur `default`.
+  Chaque dossier de modèles a de toute façon son propre schéma.
+
+**Limites** :
+- **La lecture des sources passe encore par les comptes d'administration** de Polaris et de
+  RustFS : ce sera la prochaine étape.
+- **Un cas non testé volontairement** : la suppression d'une table de `polaris` par dbt. Si le
+  droit avait été accordé par erreur, le test aurait supprimé une vraie table Iceberg.
+
+**Prochaine étape** : lecture des sources en lecture seule (principal Polaris et utilisateur
+RustFS dédiés).
+
+------------------------------------------------------------------------------
