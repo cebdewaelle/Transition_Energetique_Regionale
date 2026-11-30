@@ -119,3 +119,64 @@ models:
         description: Précipitations pondérées par la puissance hydraulique, en mm.
         data_tests:
           - not_null
+
+  - name: fait_energie_journaliere
+    description: >
+      Faits journaliers par région et par jour local (Europe/Paris) : énergie consommée et
+      produite (MWh), taux de couverture par les renouvelables, DJU (méthode « météo », base
+      18 °C, calculés par département puis pondérés par la population) et précipitations.
+    columns:
+      - name: code_region
+        description: Code INSEE de la région.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_region')
+                field: code_region
+      - name: date_jour
+        description: Jour local, clé vers dim_date.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_jour
+      - name: consommation_mwh
+        description: Énergie consommée dans la journée, en MWh.
+        data_tests:
+          - not_null
+      - name: eolien_mwh
+        description: Production éolienne, en MWh.
+      - name: solaire_mwh
+        description: Production solaire, en MWh.
+      - name: hydraulique_mwh
+        description: Production hydraulique, en MWh, hors pompage.
+      - name: bioenergies_mwh
+        description: Production des bioénergies, en MWh.
+      - name: production_enr_mwh
+        description: Production renouvelable (éolien, solaire, hydraulique, bioénergies), en MWh.
+        data_tests:
+          - not_null
+      - name: taux_couverture_enr
+        description: Part de la consommation du jour couverte par la production renouvelable, en %.
+        data_tests:
+          - not_null
+      - name: nb_releves
+        description: Nombre de demi-heures éCO2mix dans la journée, 48 ou 46 le jour du passage à l'heure d'été.
+      - name: temperature_min
+        description: Température minimale du jour, en °C, moyenne des départements pondérée par la population.
+        data_tests:
+          - not_null
+      - name: temperature_max
+        description: Température maximale du jour, en °C, moyenne des départements pondérée par la population.
+        data_tests:
+          - not_null
+      - name: dju
+        description: Degrés-jours unifiés de chauffage, méthode « météo », base 18 °C, pondérés par la population.
+        data_tests:
+          - not_null
+      - name: precipitation_mm
+        description: Cumul des précipitations du jour, en mm, pondéré par la puissance hydraulique.
+        data_tests:
+          - not_null
