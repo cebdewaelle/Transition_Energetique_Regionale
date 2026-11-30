@@ -103,6 +103,12 @@ models:
         description: Somme des taux de couverture publiés par RTE pour les mêmes filières, en %, pour contrôle.
       - name: nb_releves
         description: Nombre de demi-heures éCO2mix dans l'heure, normalement 2.
+      - name: est_suspecte
+        description: >
+          Vrai si les deux demi-heures de l'heure se contredisent dans la source (taux calculé
+          éloigné de plus de 2 % de celui de RTE). L'heure est conservée, mais signalée.
+        data_tests:
+          - not_null
       - name: temperature_2m
         description: Température régionale pondérée par la population, en °C.
         data_tests:
