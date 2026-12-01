@@ -1634,3 +1634,63 @@ conformité avec le RGPD : registre des traitements, procédure de tri, droit à
 **Prochaine étape** : la rédaction des livrables E4, E5 et E7, puis la mise à jour du portable.
 
 ------------------------------------------------------------------------------
+## 2026-12-01 (documentation)
+
+**Objectif du jour** : réunir dans le dépôt toute la documentation que demandent les rapports
+(installation, architecture, modèles, requêtes, agrégation), avant leur rédaction.
+
+**Fait** :
+- **Procédure d'installation** (`docs/installation.md`) : de la machine neuve à la vérification
+  finale, en 12 étapes, avec une vérification à la fin de chacune, le tableau des services et de
+  leurs adresses, et un dépannage des causes connues.
+- **Générateur de `.env`** (`docker/generer-env.py`) : il remplace chaque mot de passe, secret et
+  clé de `.env.example` par une valeur aléatoire, laisse vides les 7 valeurs produites par
+  l'installation, n'affiche rien et refuse d'écraser un `.env` existant.
+- **Architecture** (`docs/architecture.md`) : schéma des flux, sources analysées selon le volume,
+  la vitesse et la variété, zones du lac et de l'entrepôt, nommage, partitionnement, choix
+  techniques et alternatives écartées.
+- **Modèles** (`docs/modeles.md`) : MCD, MLD et MPD de la base de référence (MERISE), et modèle
+  en constellation de l'entrepôt, justifié.
+- **Requêtes** (`docs/requetes.md`) : requêtes d'extraction de PostgreSQL, du lac et des
+  datamarts, avec leurs choix et leurs optimisations. Mesure de l'élagage des partitions Iceberg :
+  filtrée sur un mois, une requête n'ouvre qu'un fichier Parquet sur 165.
+- **Agrégation** (`docs/agregation.md`) : dépendances, commandes, enchaînement des modèles dbt,
+  règles de nettoyage et d'homogénéisation, contrôles de qualité et volumes.
+- **README** : section des scripts (dépendances, commandes, sources et destinations) et index de
+  la documentation.
+- **Accessibilité** : un sommaire et des titres hiérarchisés dans chaque document, et une
+  description en texte sous chaque schéma.
+- **Tests** : 368 tests Python. Les tests ajoutés vérifient le générateur de `.env` (aucun secret
+  oublié, aucun écrasement), que chaque lien relatif et chaque ancre de la documentation mènent
+  quelque part, et que les coordonnées arrivent en flottants dans le lac.
+
+**Décisions prises** :
+- **Schémas en Mermaid**, dans les documents eux-mêmes : GitHub les affiche, ils sont versionnés
+  avec le texte, et ils s'exportent en image pour les rapports.
+- **Une seule procédure d'installation pour tous les usages** : la base de données et l'API (E4),
+  l'entrepôt (E5) et le lac (E7) s'installent ensemble, dans le même ordre.
+- **Coordonnées des départements en `numeric(9,6)`**, au lieu de `double precision` : une valeur
+  exacte, dont la précision (6 décimales, environ 11 cm) est déclarée dans le schéma. Pas de type
+  géographique (PostGIS) : la base ne fait aucun calcul spatial. L'extraction vers le lac les
+  convertit en flottants, que le schéma Bronze et la météo attendent.
+- **Tables de faits renommées en `fact_*`** (`fact_energie_horaire`, `fact_energie_journaliere`,
+  `fact_parc_installe`), au lieu de `fait_*` : le vocabulaire de Kimball, cohérent avec `dim_*`. Les
+  tables ont été renommées dans ClickHouse avant le `dbt build`, ce qui préserve l'historique
+  incrémental du parc installé (2 versions du registre). Le catalogue a marqué les anciennes tables
+  comme supprimées, et repris les nouvelles avec leurs métadonnées et leur lignage.
+
+**Difficultés rencontrées** :
+- **Quatre services écoutaient sur toutes les interfaces réseau** (ClickHouse, Polaris, RustFS et
+  Prefect, sur `0.0.0.0`), alors que tout le reste était lié à la machine locale. Ils sont
+  maintenant liés à `127.0.0.1`, et les tests comme les matrices d'accès restent conformes.
+- **Un commentaire de la base de référence était faux** : la longitude d'un département y était
+  décrite comme pondérée par la population des communes, alors que le calcul est une moyenne
+  simple de leurs centres. Le commentaire est corrigé.
+
+**Limites** :
+- **Les schémas MERISE restent à dessiner** dans un outil au formalisme MERISE : la
+  documentation les décrit en tableaux et en notation textuelle.
+
+**Prochaine étape** : la rédaction du rapport E4.
+
+------------------------------------------------------------------------------
