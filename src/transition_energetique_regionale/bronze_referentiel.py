@@ -23,8 +23,13 @@ REQUETES = {
     """,
     # Jointure interne : un département sans région connue ne passe pas, même si la clé
     # étrangère de la base l'interdit déjà. Les colonnes suivent le schéma Bronze existant.
+    # Les coordonnées, exactes en base (numeric), sont converties en flottants pour le lac :
+    # le schéma Bronze et ses lecteurs (météo, Silver) les attendent en float64.
     "ref_departements": """
-        SELECT d.code_departement, d.nom, d.code_region, d.longitude, d.latitude, d.population
+        SELECT d.code_departement, d.nom, d.code_region,
+               d.longitude::double precision AS longitude,
+               d.latitude::double precision AS latitude,
+               d.population
         FROM departement AS d
         INNER JOIN region AS r ON r.code_region = d.code_region
         ORDER BY d.code_departement
