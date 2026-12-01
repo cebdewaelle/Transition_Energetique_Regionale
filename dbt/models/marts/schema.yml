@@ -120,3 +120,40 @@ models:
         description: Température maximale du jour, en °C.
       - name: bioenergies_mwh
         description: Production des bioénergies du jour, en MWh, pour tester l'hypothèse de la cogénération.
+
+  - name: mart_parc_installe
+    description: >
+      Datamart du besoin B3 : puissance installée et nombre d'installations, par région, filière
+      et version du registre national des installations. Chaque chargement du registre ajoute une
+      version, ce qui permet de suivre l'évolution du parc.
+    columns:
+      - name: code_region
+        description: Code INSEE de la région.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('mart_regions')
+                field: code_region
+      - name: nom_region
+        description: Nom de la région.
+        data_tests:
+          - not_null
+      - name: code_filiere
+        description: Code de la filière, tel qu'il apparaît dans le registre.
+        data_tests:
+          - not_null
+      - name: libelle_filiere
+        description: Libellé de la filière.
+      - name: est_renouvelable
+        description: Vrai pour une filière renouvelable.
+        data_tests:
+          - not_null
+      - name: date_version
+        description: Date de chargement de la version du registre.
+        data_tests:
+          - not_null
+      - name: puissance_mw
+        description: Puissance maximale installée, en MW.
+      - name: nb_installations
+        description: Nombre d'installations (un regroupement communal en compte plusieurs).
