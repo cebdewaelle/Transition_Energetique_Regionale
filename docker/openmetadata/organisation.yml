@@ -39,6 +39,12 @@ proprietes:
   - name: licence
     type: string
     description: Licence de réutilisation de la donnée d'origine.
+  - name: dureeConservation
+    displayName: Durée de conservation
+    type: string
+    description: >-
+      Durée de conservation des lignes et de l'historique (time travel), reprise du cycle de vie
+      des données (docker/maintenance/cycle_de_vie.yml).
 
 # Les droits sont donnés à des équipes, jamais à des personnes.
 politiques:

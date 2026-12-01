@@ -24,7 +24,9 @@ from transition_energetique_regionale.catalogue_donnees.documentation import (
     appliquer_lignage,
     appliquer_metadonnees,
     completer_colonnes_sources,
+    durees_conservation,
 )
+from transition_energetique_regionale.maintenance import lire_cycle_de_vie
 
 RACINE = Path(__file__).resolve().parents[3]
 DOSSIER_CONNECTEURS = RACINE / "docker" / "openmetadata" / "connecteurs"
@@ -109,8 +111,10 @@ def executer(nom: str) -> str:
     if nom == "complements":
         complements, om = yaml.safe_load(FICHIER_COMPLEMENTS.read_text()), client_robot()
         entites = appliquer_metadonnees(om, complements["entites"])
+        durees = appliquer_metadonnees(om, durees_conservation(lire_cycle_de_vie()))
         liens = appliquer_lignage(om, complements["liens"])
-        return f"Entités documentées : {entites}\nLiens de lignage appliqués : {liens}"
+        return (f"Entités documentées : {entites}\nDurées de conservation : {durees}\n"
+                f"Liens de lignage appliqués : {liens}")
 
     with tempfile.TemporaryDirectory(prefix="openmetadata-") as dossier:
         variables = dict(os.environ, DOSSIER_DBT=str(RACINE / "dbt"))

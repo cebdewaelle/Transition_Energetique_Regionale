@@ -46,6 +46,18 @@ entites:
     colonnes:
       identifiant: [Sensibilite.Personnelle]
       hash_mot_de_passe: [Sensibilite.Personnelle]
+  - type: table
+    nom: 'lakehouse-clickhouse.default.polaris."bronze.temoin_effacement"'
+    description: >-
+      Table témoin de la procédure d'effacement : des personnes fictives, écrites puis effacées
+      pour démontrer qu'une ligne disparaît aussi de l'historique et des fichiers du stockage.
+      Traitée comme une donnée personnelle.
+    proprietaire: IngenierieDonnees
+    tags: [Sensibilite.Personnelle]
+    proprietes: {source: Personnes fictives écrites par la démonstration, frequenceCollecte: Ponctuelle}
+    colonnes:
+      nom: [Sensibilite.Personnelle]
+      personne_id: [Sensibilite.Personnelle]
 
 liens:
   - de: {type: pipeline, nom: orchestration-prefect.pipeline-temps-reel}
