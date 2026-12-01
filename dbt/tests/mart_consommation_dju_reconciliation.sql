@@ -7,7 +7,7 @@ with mart as (
 )
 
 select f.code_region, f.date_jour, m.nb_lignes, m.consommation_mwh, f.consommation_mwh as consommation_faits
-from {{ ref('fait_energie_journaliere') }} as f
+from {{ ref('fact_energie_journaliere') }} as f
 left join mart as m on m.code_region = f.code_region and m.date_jour = f.date_jour
 where coalesce(m.nb_lignes, 0) != 1
     or abs(m.consommation_mwh - f.consommation_mwh) > 0.001

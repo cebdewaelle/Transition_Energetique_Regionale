@@ -3,7 +3,7 @@
 -- Renvoie les anomalies.
 with heures as (
     select horodatage, count() as nb_regions, min(nb_releves) as releves_min
-    from {{ ref('fait_energie_horaire') }}
+    from {{ ref('fact_energie_horaire') }}
     group by horodatage
 ),
 

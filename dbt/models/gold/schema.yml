@@ -85,7 +85,7 @@ models:
               arguments:
                 values: ['férié', 'dimanche', 'samedi', 'ouvré']
 
-  - name: fait_energie_horaire
+  - name: fact_energie_horaire
     description: >
       Faits horaires par région, en UTC : consommation et production par filière (moyenne des
       deux demi-heures d'éCO2mix, en MW), taux de couverture par les renouvelables et météo
@@ -170,7 +170,7 @@ models:
         data_tests:
           - not_null
 
-  - name: fait_energie_journaliere
+  - name: fact_energie_journaliere
     description: >
       Faits journaliers par région et par jour local (Europe/Paris) : énergie consommée et
       produite (MWh), taux de couverture par les renouvelables, DJU (méthode « météo », base
@@ -231,7 +231,7 @@ models:
         data_tests:
           - not_null
 
-  - name: fait_parc_installe
+  - name: fact_parc_installe
     description: >
       Photo périodique du parc installé : une ligne par région, filière et version du registre
       national des installations (date d'extraction). Table incrémentale, qui conserve les

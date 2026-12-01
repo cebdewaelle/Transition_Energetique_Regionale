@@ -10,7 +10,7 @@ with mart as (
 faits as (
     select code_region, toStartOfMonth(date_jour) as mois, sum(consommation_mw) / 1000 as consommation_gwh,
         sum(production_enr_mw) / 1000 as production_enr_gwh, countIf(est_suspecte) as nb_suspectes
-    from {{ ref('fait_energie_horaire') }}
+    from {{ ref('fact_energie_horaire') }}
     group by code_region, mois
 )
 

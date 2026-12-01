@@ -19,6 +19,6 @@ select
     f.temperature_min as temperature_min,
     f.temperature_max as temperature_max,
     f.bioenergies_mwh as bioenergies_mwh
-from {{ ref('fait_energie_journaliere') }} as f
+from {{ ref('fact_energie_journaliere') }} as f
 inner join {{ ref('dim_region') }} as r on r.code_region = f.code_region
 inner join {{ ref('dim_date') }} as d on d.date_jour = f.date_jour

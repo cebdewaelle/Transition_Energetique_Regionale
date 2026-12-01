@@ -443,7 +443,7 @@ def test_l_analyste_ne_peut_rien_modifier(catalogue_reel):
 
 
 def test_l_ingenieur_modifie_mais_ne_supprime_pas(catalogue_reel):
-    acces = permissions(catalogue_reel("ingenieur.demo"), "lakehouse-clickhouse.default.gold.fait_energie_horaire")
+    acces = permissions(catalogue_reel("ingenieur.demo"), "lakehouse-clickhouse.default.gold.fact_energie_horaire")
 
     assert acces["EditDescription"] == acces["EditTags"] == "allow"
     assert acces["Delete"] == "deny"

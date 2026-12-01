@@ -6,7 +6,7 @@
 
 -- Une ligne par région et par jour local (Europe/Paris) : énergie du jour, DJU et
 -- précipitations.
--- Puissance moyenne de chaque heure, comme dans fait_energie_horaire : une demi-heure sans
+-- Puissance moyenne de chaque heure, comme dans fact_energie_horaire : une demi-heure sans
 -- valeur prend celle de l'autre demi-heure, au lieu de faire perdre son énergie au jour.
 with energie_horaire as (
     select
