@@ -97,7 +97,10 @@ def test_les_crochets_signalent_reussite_et_echec(envois):
 
 
 @pytest.mark.parametrize(
-    "flow", [pipeline.pipeline_meteo, pipeline.pipeline_temps_reel, pipeline.pipeline_catalogue], ids=lambda f: f.name
+    "flow",
+    [pipeline.pipeline_meteo, pipeline.pipeline_temps_reel, pipeline.pipeline_catalogue,
+     pipeline.pipeline_maintenance, pipeline.pipeline_rgpd],
+    ids=lambda f: f.name,
 )
 def test_chaque_flow_signale_sa_fin(flow):
     assert supervision.a_la_reussite in flow.on_completion_hooks

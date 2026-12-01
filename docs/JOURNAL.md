@@ -1511,3 +1511,126 @@ métadonnées de chaque source (E7).
 suppression) et le registre des traitements (RGPD).
 
 ------------------------------------------------------------------------------
+## 2026-12-01 (cycle de vie des données et RGPD)
+
+**Objectif du jour** : définir et programmer le cycle de vie des données, et mettre le lac en
+conformité avec le RGPD : registre des traitements, procédure de tri, droit à l'effacement (E7).
+
+**Fait** :
+- **Un fichier unique pour les durées** (`docker/maintenance/cycle_de_vie.yml`). Pour chaque table
+  Bronze, il donne la durée de conservation, la durée d'historique (time travel), le nombre minimal
+  de snapshots et la justification. Il couvre aussi le délai des fichiers orphelins, les journaux et
+  les comptes de l'API. Il est lu par la maintenance, par le tri des comptes et par le catalogue,
+  qui affiche une nouvelle propriété « Durée de conservation ».
+- **Maintenance du lac** (`maintenance.py`), en simulation par défaut. Quatre opérations par table :
+  - purge des lignes au-delà de leur durée (temps réel : 13 mois) ;
+  - compactage des partitions passées trop fragmentées ;
+  - expiration des snapshots, sauf les plus récents et ceux qu'un tag protège ;
+  - suppression des fichiers orphelins de plus de 3 jours.
+
+  Premier passage : les 7 fichiers du 30 novembre du temps réel n'en font plus qu'un (153 → 147,
+  mêmes lignes), et 2 fichiers orphelins d'un commit échoué ont été retirés de la météo.
+- **Procédure d'effacement**, démontrée sur une table témoin de personnes fictives
+  (`bronze.temoin_effacement`), avec la commande `chercher` comme preuve :
+
+  | Après… | Table | Historique | Fichiers du stockage |
+  |---|---|---|---|
+  | une suppression (`delete`) | absente | présente | présente |
+  | l'expiration des snapshots | absente | absente | présente |
+  | la suppression des orphelins | absente | absente | absente |
+
+- **Donnée encore utilisée** : la version annuelle du registre est taguée (`registre-2026`) à chaque
+  chargement. Le tag la protège de l'expiration, et la procédure d'effacement refuse de s'exécuter
+  sur une table qui a un tag.
+- **Principal Polaris `maintenance`**, distinct de l'ingestion, qui ne crée aucune table.
+- **Comptes de l'API** :
+  - dates de dernière connexion et de désactivation ;
+  - suppression sur demande ;
+  - tri mensuel : désactivation après 12 mois sans connexion, suppression 3 mois après.
+
+  Le rôle de l'API n'écrit que la date de connexion, par un droit limité à cette colonne.
+- **Deux flows Prefect**, suivis par la supervision :
+  - `pipeline-maintenance`, chaque dimanche à 3 h, qui relance ensuite le profil du catalogue ;
+  - `pipeline-rgpd`, le 1er du mois, qui ne journalise que des nombres, jamais d'identifiant.
+- **Journaux de ClickHouse** : durées de conservation de 90 jours pour les requêtes (utilisateur,
+  adresse IP, texte) et de 30 jours pour les journaux techniques. Il n'y en avait aucune : 1,7 Go de
+  journaux accumulés depuis novembre ont été supprimés.
+- **Le compte du catalogue ne lit plus les journaux de requêtes** : son accès aux tables système est
+  limité aux métadonnées (bases, tables, colonnes).
+- **Documents RGPD versionnés** :
+  - `docs/rgpd/registre_traitements.md` : trois traitements (comptes de l'API, comptes nominatifs,
+    journaux d'accès), et ce qui n'en est pas un ;
+  - `docs/rgpd/procedure_tri.md` : 9 tris, avec le traitement, la fréquence, et le mode automatisé
+    ou manuel.
+- **Démarrage à froid de Polaris** : son délai de démarrage passe de 10 à 60 secondes. Après un
+  redémarrage de la machine, Polaris mettait plus de 25 secondes, et Compose abandonnait ClickHouse.
+- **Tests** :
+  - 341 tests Python, dont 46 ajoutés : expiration et tags, compactage, purge, orphelins, tri des
+    comptes, flows, durées des journaux ;
+  - deux tests sur le vrai stack : l'effacement complet d'une personne fictive, et le tri réel des
+    comptes, en simulation, sur des comptes d'essai ;
+  - 28 cas dans la matrice des accès aux sources (5 de plus) ;
+  - `dbt build` inchangé (181 réussites, 2 avertissements connus).
+
+**Décisions prises** :
+- **Aucune règle de cycle de vie sur le bucket** (expiration S3) : RustFS supprimerait des fichiers
+  encore référencés par Iceberg, et la table serait corrompue. Sur un lac Iceberg, c'est le
+  catalogue qui décide de ce qui peut être supprimé, jamais le stockage.
+- **Un délai de 3 jours avant de supprimer un orphelin** : un fichier tout juste écrit peut
+  appartenir à une écriture pas encore validée dans le catalogue.
+- **Pas de compactage de la partition du jour** : le consommateur temps réel y écrit encore, et l'un
+  des deux commits échouerait.
+- **13 mois de conservation pour le temps réel** : une année complète pour comparer les saisons,
+  plus une marge. Au-delà, la donnée consolidée la remplace.
+- **Les fichiers de métadonnées (`.metadata.json`) sont gardés** : ils ne contiennent aucune valeur
+  des données, et ils retracent l'historique des modifications.
+- **Le lac ne contient aucune donnée personnelle**, ce que le registre justifie table par table. Le
+  registre des installations est publié agrégé sous un seuil de confidentialité. La procédure
+  d'effacement est prête pour le jour où le lac en recevrait.
+
+**Difficultés rencontrées** :
+- **PyIceberg 0.12 ne compacte pas et ne supprime pas les orphelins** :
+  - le compactage réécrit la partition avec son propre contenu ;
+  - les orphelins sont la différence entre les fichiers du dossier de la table et ceux que les
+    snapshots restants référencent.
+- **L'expiration des snapshots ne supprime aucun fichier** : sans la suppression des orphelins, une
+  ligne effacée resterait lisible dans le stockage. C'est le point central du droit à l'effacement
+  sur un lakehouse.
+- **Polaris ne sépare pas « écrire » et « réécrire l'historique »** : il ne fournit des identifiants
+  d'écriture sur le stockage qu'avec `TABLE_WRITE_DATA`, et ce privilège permet aussi d'expirer des
+  snapshots et de poser des tags. Un rôle aux privilèges fins (`TABLE_ADD_SNAPSHOT` sans
+  `TABLE_REMOVE_SNAPSHOTS`) ne peut plus écrire un seul fichier. L'ingestion peut donc, elle aussi,
+  réécrire l'historique.
+- **Les identifiants fournis par Polaris sont limités au dossier de la table** : ils permettent d'y
+  lister et d'y supprimer, et sont refusés sur une autre table. C'est ce qui permet de supprimer les
+  orphelins sans compte d'administration du stockage.
+- **Restreindre le compte du catalogue** fait échouer, dans le journal du connecteur ClickHouse,
+  l'étape de test facultative « GetQueries » (lecture du journal des requêtes, pour l'analyse
+  d'usage). Le connecteur réussit quand même à 100 %.
+- **Donner une durée aux journaux de ClickHouse** renomme les anciennes tables (`query_log_0`…),
+  qui restent sans durée. Elles ont été supprimées à la main, et les requêtes de moins de 90 jours
+  qu'elles contenaient sont parties avec. En production, il aurait fallu les recopier avant.
+
+**Limites** :
+- **La séparation entre ingestion et maintenance est organisationnelle**, et non technique (voir
+  plus haut).
+- **Les snapshots gardés au minimum** peuvent conserver une donnée purgée au-delà de sa durée sur une
+  table rarement modifiée. Pour une donnée personnelle, c'est la procédure d'effacement qui
+  s'applique, et non la maintenance.
+- **L'effacement suppose que personne n'écrit dans la table**, car les orphelins sont supprimés sans
+  délai.
+- **Silver et Gold ne sont nettoyés qu'au `dbt build` suivant** un effacement en Bronze.
+- **Les comptes nominatifs de ClickHouse et d'OpenMetadata sont revus à la main**, une fois par an
+  et à chaque départ.
+
+**Références** :
+- CNIL, le registre des activités de traitement : https://www.cnil.fr/fr/RGPD-le-registre-des-activites-de-traitement
+- RGPD, article 17 (droit à l'effacement) : https://www.cnil.fr/fr/reglement-europeen-protection-donnees/chapitre3#Article17
+- Apache Iceberg, maintenance des tables : https://iceberg.apache.org/docs/latest/maintenance/
+- PyIceberg, expiration des snapshots : https://py.iceberg.apache.org/api/#expire-snapshots
+- Apache Polaris, contrôle d'accès : https://polaris.apache.org/in-dev/unreleased/managing-security/access-control/
+- ClickHouse, durée de conservation des journaux système : https://clickhouse.com/docs/operations/server-configuration-parameters/settings#query_log
+
+**Prochaine étape** : la rédaction des livrables E4, E5 et E7, puis la mise à jour du portable.
+
+------------------------------------------------------------------------------

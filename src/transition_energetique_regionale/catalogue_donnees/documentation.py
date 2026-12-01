@@ -128,3 +128,28 @@ def appliquer_metadonnees(om: OpenMetadata, entites: list[dict]) -> int:
         if operations:
             om.modifier(f"v1/{route}/{entite['id']}", operations)
     return len(entites)
+
+
+# Tables du cycle de vie que le connecteur ClickHouse ne catalogue pas (cibles des tests d'accès).
+HORS_CATALOGUE = {"sentinelle_controle"}
+COMPTES_API = "referentiel-postgres.referentiel.api.utilisateur"
+
+
+def durees_conservation(cycle: dict) -> list[dict]:
+    """La durée de conservation de chaque table Bronze et des comptes de l'API, au format des
+    compléments (propriété dureeConservation), à partir du cycle de vie des données."""
+    entites = []
+    for nom, regle in cycle["tables"].items():
+        if nom in HORS_CATALOGUE:
+            continue
+        lignes = "illimitée" if regle["conservation"] == "illimitée" else f"{regle['conservation']} jours, puis purge"
+        texte = f"Lignes : {lignes}. Historique (time travel) : {regle['historique_jours']} jours."
+        entites.append({"type": "table", "nom": nom_complet_table("polaris", f"bronze.{nom}"),
+                        "proprietes": {"dureeConservation": texte}})
+    comptes = cycle["comptes_api"]
+    entites.append({"type": "table", "nom": COMPTES_API, "proprietes": {"dureeConservation": (
+        f"Désactivation après {comptes['desactivation_apres_inactivite_jours']} jours sans connexion, "
+        f"suppression {comptes['suppression_apres_desactivation_jours']} jours après la désactivation, "
+        "ou immédiatement sur demande (droit à l'effacement)."
+    )}})
+    return entites

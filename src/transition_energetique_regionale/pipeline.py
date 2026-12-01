@@ -5,13 +5,16 @@ from dotenv import load_dotenv
 from prefect import flow, get_run_logger, serve, task
 from prefect.deployments import run_deployment
 from datetime import date, timedelta
+from transition_energetique_regionale.api.comptes import trier_comptes
 from transition_energetique_regionale.catalogue_donnees.connecteurs import CONNECTEURS, executer
+from transition_energetique_regionale.maintenance import lire_cycle_de_vie, maintenir_lac
 from transition_energetique_regionale.open_meteo import ingerer_periode
 from transition_energetique_regionale.supervision import a_l_echec, a_la_reussite
 from transition_energetique_regionale.temps_reel_producteur import publier_temps_reel
 
 DOSSIER_DBT = Path(__file__).resolve().parents[2] / "dbt"
 DEPLOIEMENT_CATALOGUE = "pipeline-catalogue/quotidien"
+DEPLOIEMENT_PROFIL = "pipeline-catalogue/profil-horaire"
 
 
 @task(retries=2, retry_delay_seconds=300)
@@ -50,14 +53,14 @@ def pipeline_meteo(debut: str | None = None, fin: str | None = None) -> None:
 
 
 @task
-def declencher_catalogue() -> None:
-    """Planifie un passage complet du catalogue, sans l'attendre : le catalogue est mis à jour
-    après chaque alimentation, et son échec éventuel est suivi par son propre flow.
+def declencher_catalogue(deploiement: str = DEPLOIEMENT_CATALOGUE) -> None:
+    """Planifie un passage du catalogue, sans l'attendre : le catalogue est mis à jour après
+    chaque alimentation, et son échec éventuel est suivi par son propre flow.
 
     Un serveur Prefect injoignable à ce moment ne fait pas échouer l'alimentation, déjà faite.
     """
     try:
-        run_deployment(DEPLOIEMENT_CATALOGUE, timeout=0)
+        run_deployment(deploiement, timeout=0)
         get_run_logger().info("Mise à jour du catalogue planifiée")
     except Exception as erreur:  # noqa: BLE001 - l'alimentation, elle, a réussi
         get_run_logger().warning(f"Mise à jour du catalogue non planifiée : {erreur}")
@@ -100,6 +103,42 @@ def pipeline_catalogue(connecteurs: list[str] | None = None) -> None:
         raise RuntimeError(f"Connecteurs en échec : {', '.join(echecs)}")
 
 
+@flow(name="pipeline-maintenance", log_prints=True, on_completion=[a_la_reussite], on_failure=[a_l_echec])
+def pipeline_maintenance(appliquer: bool = True) -> None:
+    """Applique le cycle de vie au lac : purge, compactage, expiration des snapshots et
+    suppression des fichiers orphelins (docker/maintenance/cycle_de_vie.yml).
+
+    Le profil du catalogue est relancé ensuite : il date la maintenance et compte les lignes.
+    """
+    journal = get_run_logger()
+    for rapport in maintenir_lac(appliquer=appliquer):
+        journal.info(
+            f"{rapport.table} : {rapport.lignes_purgees} lignes purgées, {len(rapport.partitions_compactees)} "
+            f"partitions compactées, {len(rapport.snapshots_expires)} snapshots expirés, "
+            f"{len(rapport.orphelins)} orphelins ({rapport.octets_liberes / 1_048_576:.1f} Mo)"
+        )
+    if appliquer:
+        declencher_catalogue(DEPLOIEMENT_PROFIL)
+
+
+@flow(name="pipeline-rgpd", log_prints=True, on_completion=[a_la_reussite], on_failure=[a_l_echec])
+def pipeline_rgpd(appliquer: bool = True) -> dict[str, int]:
+    """Tri RGPD des comptes de l'API : désactivation des comptes inactifs, suppression des
+    comptes désactivés depuis le délai prévu (docs/rgpd/procedure_tri.md).
+
+    Le journal ne garde que des nombres : aucun identifiant, qui est une donnée personnelle.
+    """
+    regle = lire_cycle_de_vie()["comptes_api"]
+    tri = trier_comptes(
+        inactivite=timedelta(days=regle["desactivation_apres_inactivite_jours"]),
+        delai_suppression=timedelta(days=regle["suppression_apres_desactivation_jours"]),
+        appliquer=appliquer,
+    )
+    nombres = {action: len(identifiants) for action, identifiants in tri.items()}
+    get_run_logger().info(f"Comptes désactivés : {nombres['a_desactiver']}, supprimés : {nombres['a_supprimer']}")
+    return nombres
+
+
 def mois_precedent(date_ref: date) -> tuple[str, str]:
     first_day_of_current_month = date_ref.replace(day=1)
     last_day_of_previous_month = first_day_of_current_month - timedelta(days=1)
@@ -122,4 +161,7 @@ if __name__ == "__main__":
         pipeline_catalogue.to_deployment(name="quotidien", cron="0 7 * * *"),
         pipeline_catalogue.to_deployment(name="profil-horaire", interval=3600,
                                          parameters={"connecteurs": ["profilage"]}),
+        # Cycle de vie : maintenance du lac le dimanche à 3 h, tri RGPD des comptes le 1er du mois.
+        pipeline_maintenance.to_deployment(name="hebdomadaire", cron="0 3 * * 0"),
+        pipeline_rgpd.to_deployment(name="mensuel", cron="0 4 1 * *"),
     )

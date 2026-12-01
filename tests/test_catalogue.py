@@ -31,6 +31,7 @@ def test_charger_catalogue_transmet_la_configuration(monkeypatch, variables_pola
         "warehouse": "catalogue_test",
         "credential": "identifiant:secret",
         "scope": "PRINCIPAL_ROLE:ALL",
+        "oauth2-server-uri": "http://polaris.test/api/catalog/v1/oauth/tokens",
     }
 
 
@@ -84,3 +85,14 @@ def test_verifier_namespace_ne_cree_jamais_le_namespace():
 
     faux.create_namespace.assert_not_called()
     faux.create_namespace_if_not_exists.assert_not_called()
+
+
+def test_charger_catalogue_avec_le_principal_de_maintenance(monkeypatch, variables_polaris):
+    appels = {}
+    monkeypatch.setenv("POLARIS_MAINTENANCE_CLIENT_ID", "maintenance")
+    monkeypatch.setenv("POLARIS_MAINTENANCE_CLIENT_SECRET", "secret-maintenance")
+    monkeypatch.setattr(catalogue, "load_catalog", lambda nom, **proprietes: appels.update(proprietes))
+
+    catalogue.charger_catalogue("MAINTENANCE")
+
+    assert appels["credential"] == "maintenance:secret-maintenance"

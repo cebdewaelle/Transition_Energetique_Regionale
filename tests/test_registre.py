@@ -78,3 +78,28 @@ def test_ecrire_table_remplace_toute_la_table_sans_partition(monkeypatch):
 
     table.overwrite.assert_called_once_with(donnees)
     table.update_spec.assert_not_called()
+
+
+def test_la_version_de_l_annee_est_taguee(monkeypatch):
+    _, table = preparer_catalogue(monkeypatch)
+    actualisee = table.refresh.return_value
+    actualisee.metadata.refs = {"main": object()}
+    actualisee.current_snapshot.return_value.snapshot_id = 42
+
+    registre.ecrire_table(export(["11"]), annee=2026)
+
+    actualisee.manage_snapshots.return_value.create_tag.assert_called_once_with(42, "registre-2026")
+    actualisee.manage_snapshots.return_value.remove_tag.assert_not_called()
+
+
+def test_un_second_chargement_dans_l_annee_deplace_le_tag(monkeypatch):
+    _, table = preparer_catalogue(monkeypatch)
+    actualisee = table.refresh.return_value
+    actualisee.metadata.refs = {"main": object(), "registre-2026": object()}
+    actualisee.current_snapshot.return_value.snapshot_id = 43
+
+    registre.ecrire_table(export(["11"]), annee=2026)
+
+    gestion = actualisee.manage_snapshots.return_value
+    gestion.remove_tag.assert_called_once_with("registre-2026")
+    gestion.remove_tag.return_value.create_tag.assert_called_once_with(43, "registre-2026")

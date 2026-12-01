@@ -31,7 +31,16 @@ GRANT SELECT ON marts.* TO analyste;
 -- profilage. Le profil rend visibles les tables Iceberg de Polaris dans system.tables, et
 -- interdit toute écriture (readonly = 2 laisse le client régler ses paramètres de session).
 CREATE ROLE IF NOT EXISTS catalogage;
-GRANT SELECT, SHOW ON system.* TO catalogage;
+-- Les seules tables système de métadonnées, et non tout system.* comme le propose la documentation
+-- d'OpenMetadata (pour l'analyse d'usage, non utilisée) : query_log garde l'utilisateur, l'adresse
+-- IP et le texte de chaque requête (registre des traitements, T3).
+REVOKE ALL ON system.* FROM catalogage;
+GRANT SELECT ON system.databases TO catalogage;
+GRANT SELECT ON system.tables TO catalogage;
+GRANT SELECT ON system.columns TO catalogage;
+GRANT SELECT ON system.functions TO catalogage;
+GRANT SELECT ON system.data_skipping_indices TO catalogage;
+GRANT SELECT ON system.parts TO catalogage;
 GRANT SELECT, SHOW ON polaris.* TO catalogage;
 GRANT SELECT, SHOW ON silver.* TO catalogage;
 GRANT SELECT, SHOW ON gold.* TO catalogage;

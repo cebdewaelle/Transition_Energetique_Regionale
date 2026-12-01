@@ -106,6 +106,8 @@ def api(monkeypatch):
         return compte and {**compte, "hash_mot_de_passe": HACHAGES[identifiant]}
 
     monkeypatch.setattr(comptes, "trouver_compte", trouver_compte)
+    connexions = []
+    monkeypatch.setattr(comptes, "enregistrer_connexion", connexions.append)
     monkeypatch.setattr(requetes, "clickhouse_disponible", lambda: True)
     monkeypatch.setattr(requetes, "region_existe", lambda code: code == "28")
     monkeypatch.setattr(requetes, "regions", lambda: [
@@ -128,6 +130,7 @@ def api(monkeypatch):
     monkeypatch.setattr(requetes, "consommation_journaliere", consommation)
     client = TestClient(principal.app)
     client.appels_consommation = appels
+    client.connexions = connexions
     return client
 
 
@@ -143,6 +146,8 @@ def test_jeton_obtenu_avec_les_bons_identifiants(api):
     assert reponse.status_code == 200
     assert reponse.json()["token_type"] == "bearer"
     assert reponse.json()["expire_dans"] == 1800
+    # La connexion est datée, pour le tri RGPD des comptes inactifs.
+    assert api.connexions == ["analyste.test"]
 
 
 @pytest.mark.parametrize(
@@ -156,6 +161,7 @@ def test_jeton_refuse_avec_de_mauvais_identifiants(api, identifiant, mot_de_pass
     assert reponse.headers["WWW-Authenticate"] == "Bearer"
     # Même message dans les deux cas : la réponse ne révèle pas si le compte existe.
     assert reponse.json()["detail"] == "Identifiant ou mot de passe incorrect"
+    assert api.connexions == []
 
 
 def test_sante_sans_authentification(api):

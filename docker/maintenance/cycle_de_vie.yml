@@ -1,0 +1,83 @@
+# Cycle de vie des données : source unique des durées de conservation.
+#
+# Lu par :
+#   - la maintenance du lac (transition_energetique_regionale.maintenance), chaque semaine ;
+#   - le tri des comptes de l'API (procédure RGPD), chaque mois ;
+#   - le catalogue de données, qui affiche la durée de chaque table (dureeConservation).
+#
+# Les durées sont en jours.
+
+# Tables Bronze (Iceberg). Pour chacune :
+#   conservation        durée de conservation des lignes, ou « illimitée » ;
+#   colonne_date        colonne qui date une ligne, pour la purge ;
+#   historique_jours    ancienneté au-delà de laquelle un snapshot expire (fin du time travel) ;
+#   snapshots_minimum   nombre de snapshots toujours gardés, quelle que soit leur ancienneté ;
+#   compactage          réécrit en un fichier chaque partition passée qui en a plus que le seuil.
+# Un snapshot tagué n'expire jamais : il est encore utilisé (version citée dans un rapport).
+tables:
+  eco2mix_regional:
+    conservation: illimitée
+    justification: >-
+      Données consolidées et définitives depuis 2013 : la référence historique des analyses.
+    historique_jours: 30
+    snapshots_minimum: 5
+  eco2mix_temps_reel:
+    conservation: 395
+    colonne_date: date_heure
+    justification: >-
+      Données provisoires, remplacées par les données consolidées. 13 mois : une année complète
+      pour comparer les saisons, plus une marge.
+    historique_jours: 7
+    snapshots_minimum: 5
+    compactage: {seuil_fichiers: 4}
+  meteo_horaire:
+    conservation: illimitée
+    justification: Série historique, rechargeable depuis l'API mais longue à reconstituer.
+    historique_jours: 30
+    snapshots_minimum: 5
+  registre:
+    conservation: illimitée
+    justification: >-
+      Chaque version annuelle du registre est taguée (registre-AAAA) : elle reste lisible par
+      time travel, même après l'expiration des autres snapshots.
+    historique_jours: 30
+    snapshots_minimum: 3
+  ref_departements: &referentiel
+    conservation: illimitée
+    justification: Référentiel remplacé en entier à chaque extraction.
+    historique_jours: 30
+    snapshots_minimum: 3
+  ref_regions: *referentiel
+  ref_filieres: *referentiel
+  ref_jours_feries: *referentiel
+  sentinelle_controle:
+    conservation: illimitée
+    justification: Table vide, cible des tests de refus d'accès.
+    historique_jours: 30
+    snapshots_minimum: 1
+  temoin_effacement:
+    conservation: illimitée
+    justification: >-
+      Personnes fictives, pour démontrer la procédure d'effacement (droit à l'effacement).
+    historique_jours: 30
+    snapshots_minimum: 1
+
+# Fichiers sans référence (orphelins) : supprimés s'ils ont plus de ce délai. Le délai protège
+# les fichiers d'une écriture en cours, pas encore validée dans le catalogue.
+orphelins:
+  delai_jours: 3
+
+# Journaux qui gardent une identité (utilisateur d'une requête). Appliqués par leur outil :
+#   ClickHouse : docker/clickhouse/config.d/journaux.xml (durée par table système) ;
+#   Prometheus : --storage.tsdb.retention.time (docker-compose.yml) ;
+#   Redpanda : rétention du topic (docker/redpanda/create-topics.sh).
+journaux:
+  clickhouse_requetes: 90
+  clickhouse_techniques: 30
+  prometheus: 15
+  redpanda_topic: 7
+
+# Comptes de l'API REST (données personnelles).
+comptes_api:
+  desactivation_apres_inactivite_jours: 365
+  suppression_apres_desactivation_jours: 90
