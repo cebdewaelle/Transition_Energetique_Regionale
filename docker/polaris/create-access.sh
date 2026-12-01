@@ -2,7 +2,8 @@
 #
 # Rôles Polaris sur le namespace bronze :
 #   - lecture_bronze / lecture_source : lecture seule, pour ClickHouse ;
-#   - ecriture_bronze / alimentation_source : écriture, pour les scripts d'ingestion.
+#   - ecriture_bronze / alimentation_source : écriture, pour les scripts d'ingestion ;
+#   - maintenance_bronze / maintenance_source : expiration, compactage, purge et effacement.
 # Modèle de droits de Polaris : privilèges -> rôle de catalogue -> rôle de principal -> principal.
 # https://polaris.apache.org/in-dev/unreleased/managing-security/access-control/
 #
@@ -40,6 +41,16 @@ appel POST "/catalog/v1/$CATALOG_NAME/namespaces" '{"namespace": ["controle_acce
 appel POST "/catalog/v1/$CATALOG_NAME/namespaces/bronze/tables" \
   '{"name": "sentinelle_controle", "schema": {"type": "struct", "fields": [{"id": 1, "name": "controle", "type": "int", "required": false}]}}'
 
+# Table témoin de la procédure d'effacement (droit à l'effacement) : des personnes fictives,
+# écrites puis effacées par la démonstration. Le lac ne contient aucune donnée personnelle.
+appel POST "/catalog/v1/$CATALOG_NAME/namespaces/bronze/tables" \
+  '{"name": "temoin_effacement", "schema": {"type": "struct", "fields": [
+     {"id": 1, "name": "personne_id", "type": "string", "required": false},
+     {"id": 2, "name": "nom", "type": "string", "required": false},
+     {"id": 3, "name": "commune", "type": "string", "required": false},
+     {"id": 4, "name": "consommation_annuelle_kwh", "type": "long", "required": false},
+     {"id": 5, "name": "date_collecte", "type": "date", "required": false}]}}'
+
 appel POST "/management/v1/catalogs/$CATALOG_NAME/catalog-roles" '{"catalogRole": {"name": "lecture_bronze"}}'
 
 # ClickHouse liste tout le catalogue au démarrage : ces deux droits ne donnent que des noms.
@@ -75,3 +86,24 @@ done
 appel POST "/management/v1/principal-roles" '{"principalRole": {"name": "alimentation_source"}}'
 appel PUT "/management/v1/principal-roles/alimentation_source/catalog-roles/$CATALOG_NAME" \
   '{"catalogRole": {"name": "ecriture_bronze"}}'
+
+# --- Maintenance de bronze : expiration, compactage, purge et effacement ---
+# Mêmes droits que l'ingestion, sans TABLE_CREATE : la maintenance ne crée aucune table.
+# Polaris 1.8 ne fournit des identifiants d'écriture sur le stockage qu'avec TABLE_WRITE_DATA, et
+# ce privilège permet aussi de retirer des snapshots : l'ingestion le peut donc également. Le
+# principal distinct sépare les usages et les traces, sans être une barrière technique.
+GRANTS_MAINTENANCE="/management/v1/catalogs/$CATALOG_NAME/catalog-roles/maintenance_bronze/grants"
+
+appel POST "/management/v1/catalogs/$CATALOG_NAME/catalog-roles" '{"catalogRole": {"name": "maintenance_bronze"}}'
+
+for privilege in NAMESPACE_LIST TABLE_LIST; do
+  appel PUT "$GRANTS_MAINTENANCE" "{\"grant\": {\"type\": \"catalog\", \"privilege\": \"$privilege\"}}"
+done
+
+for privilege in NAMESPACE_READ_PROPERTIES TABLE_READ_PROPERTIES TABLE_WRITE_PROPERTIES TABLE_READ_DATA TABLE_WRITE_DATA; do
+  appel PUT "$GRANTS_MAINTENANCE" "{\"grant\": {\"type\": \"namespace\", \"namespace\": [\"bronze\"], \"privilege\": \"$privilege\"}}"
+done
+
+appel POST "/management/v1/principal-roles" '{"principalRole": {"name": "maintenance_source"}}'
+appel PUT "/management/v1/principal-roles/maintenance_source/catalog-roles/$CATALOG_NAME" \
+  '{"catalogRole": {"name": "maintenance_bronze"}}'

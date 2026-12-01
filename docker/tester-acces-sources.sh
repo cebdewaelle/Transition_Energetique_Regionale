@@ -1,7 +1,7 @@
 #!/bin/bash
 #
 # Matrice des accès aux sources du lac (Polaris et RustFS) : identifiants de lecture de
-# ClickHouse, principal d'écriture de l'ingestion, et comptes en lecture seule du catalogue de
+# ClickHouse, principaux d'écriture de l'ingestion et de la maintenance, comptes en lecture seule du catalogue de
 # données (ClickHouse, RustFS, PostgreSQL). À lancer depuis la racine du projet, stack démarré :
 #
 #   bash docker/tester-acces-sources.sh
@@ -52,6 +52,15 @@ verifier "ingestion : charger la table bronze.registre" autorisé "$(polaris GET
 verifier "ingestion : créer un namespace" refusé "$(polaris POST namespaces '{"namespace": ["essai_acces"]}')" Polaris
 verifier "ingestion : supprimer une table (sentinelle)" refusé "$(polaris DELETE namespaces/bronze/tables/sentinelle_controle)" Polaris
 verifier "ingestion : écrire hors de bronze (controle_acces)" refusé \
+  "$(polaris POST namespaces/controle_acces/tables '{"name": "essai_acces", "schema": {"type": "struct", "fields": [{"id": 1, "name": "x", "type": "int", "required": false}]}}')" Polaris
+
+# --- Polaris, principal maintenance (rôle maintenance_source) ---
+JETON=$(jeton_polaris "$POLARIS_MAINTENANCE_CLIENT_ID" "$POLARIS_MAINTENANCE_CLIENT_SECRET")
+verifier "maintenance : charger la table bronze.registre" autorisé "$(polaris GET namespaces/bronze/tables/registre)" Polaris
+verifier "maintenance : créer une table dans bronze" refusé \
+  "$(polaris POST namespaces/bronze/tables '{"name": "essai_acces", "schema": {"type": "struct", "fields": [{"id": 1, "name": "x", "type": "int", "required": false}]}}')" Polaris
+verifier "maintenance : supprimer une table (sentinelle)" refusé "$(polaris DELETE namespaces/bronze/tables/sentinelle_controle)" Polaris
+verifier "maintenance : écrire hors de bronze (controle_acces)" refusé \
   "$(polaris POST namespaces/controle_acces/tables '{"name": "essai_acces", "schema": {"type": "struct", "fields": [{"id": 1, "name": "x", "type": "int", "required": false}]}}')" Polaris
 
 # --- RustFS, utilisateurs de lecture (groupe lecture-lac, politique lecture-lakehouse) ---
