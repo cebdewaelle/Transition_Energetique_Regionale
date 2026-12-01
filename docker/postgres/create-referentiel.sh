@@ -73,6 +73,8 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public
 REVOKE ALL ON SCHEMA api FROM PUBLIC;
 GRANT USAGE ON SCHEMA api TO :"api_user";
 GRANT SELECT ON api.utilisateur TO :"api_user";
+-- Seule écriture de l'API : la date de dernière connexion, pour le tri RGPD.
+GRANT UPDATE (derniere_connexion) ON api.utilisateur TO :"api_user";
 
 -- Le catalogue voit la structure du schéma api (tables, colonnes, commentaires, lue dans
 -- pg_catalog), sans aucun droit sur ses données.

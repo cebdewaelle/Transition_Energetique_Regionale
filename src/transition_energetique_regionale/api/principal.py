@@ -123,6 +123,7 @@ def obtenir_jeton(formulaire: Annotated[OAuth2PasswordRequestForm, Depends()]) -
             "Identifiant ou mot de passe incorrect",
             headers={"WWW-Authenticate": "Bearer"},
         )
+    comptes.enregistrer_connexion(compte["identifiant"])
     return Jeton(
         access_token=creer_jeton(compte["identifiant"], compte["profil"]),
         expire_dans=int(DUREE_JETON.total_seconds()),
