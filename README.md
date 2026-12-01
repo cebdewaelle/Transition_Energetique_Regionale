@@ -41,6 +41,7 @@ Les **bioénergies** (biomasse, biogaz, incinération des déchets), elles, brû
 - **Temps réel** : Redpanda (compatible avec l'API Kafka), pour le flux éCO2mix temps réel.
 - **Catalogue de données** : OpenMetadata (recherche, lignage, propriétaires, classification de sensibilité), alimenté par des connecteurs lancés par Prefect.
 - **Supervision** : Prometheus, Alertmanager et Grafana, avec des alertes par e-mail (Mailpit en local).
+- **Cycle de vie et RGPD** : maintenance hebdomadaire du lac (purge, compactage, expiration des snapshots, fichiers orphelins), procédure d'effacement, tri mensuel des comptes de l'API ; [registre des traitements](docs/rgpd/registre_traitements.md) et [procédure de tri](docs/rgpd/procedure_tri.md).
 - **Transformation (Data Warehouse)** : ClickHouse comme moteur OLAP + dbt (via dbt-clickhouse) pour les transformations SQL.
 - **Qualité des données** : tests dbt (schéma et contenu) + pytest (tests unitaires et d'intégration).
 - **Visualisation** : Metabase (connecteur ClickHouse natif, gratuit).
