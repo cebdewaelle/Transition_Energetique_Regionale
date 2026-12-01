@@ -33,8 +33,9 @@ uv run dbt build --select silver_eco2mix+   # un modèle et tout ce qui en dépe
 uv run dbt docs generate && uv run dbt docs serve   # documentation et lignage
 ```
 
-En exploitation, le flow Prefect `pipeline-meteo` lance `dbt run`, puis `dbt test`, puis
-`dbt docs generate`, après chaque chargement mensuel de la météo.
+En exploitation, le flow Prefect `pipeline-meteo` lance `dbt run`, puis `dbt docs generate`, puis
+`dbt test`, après chaque chargement mensuel de la météo : `dbt test` vient en dernier, pour que
+`run_results.json` garde les résultats des tests.
 
 ## 2. Enchaînement
 
@@ -96,20 +97,21 @@ Des vues sur Gold, exécutées avec les droits de dbt : l'analyste n'a accès qu
 |---|---|---|
 | `mart_couverture_mensuelle` | B1 : quelle part de la consommation les renouvelables couvrent-elles, par région et par mois ? | consommation, production renouvelable, taux de couverture (rapport des sommes), part de chaque filière, nombre d'heures suspectes |
 | `mart_consommation_dju` | B2 : comment la température et les DJU expliquent-ils la consommation ? | consommation du jour, par habitant, DJU, températures, type de jour |
+| `mart_parc_installe` | B3 : comment évolue le parc installé, par filière et par région ? | puissance installée et nombre d'installations, par région, filière et version du registre, avec les libellés |
 | `mart_regions` | référentiel des régions pour les autres datamarts | code, nom, population, nombre de départements |
 
 ## 6. Contrôles de qualité
 
-`dbt build` exécute 168 tests après chaque modèle. Un test en erreur arrête les modèles qui en
+`dbt build` exécute 175 tests après chaque modèle. Un test en erreur arrête les modèles qui en
 dépendent ; un test en avertissement signale une anomalie connue sans bloquer.
 
 | Type de test | Nombre | Exemples |
 |---|---|---|
-| Valeurs obligatoires (`not_null`) | 106 | région, horodatage, consommation |
+| Valeurs obligatoires (`not_null`) | 111 | région, horodatage, consommation |
 | Unicité (`unique`) | 9 | un code par région, par filière, par département |
-| Intégrité référentielle (`relationships`) | 13 | chaque département de la météo existe dans le référentiel |
+| Intégrité référentielle (`relationships`) | 14 | chaque département de la météo existe dans le référentiel |
 | Valeurs admises (`accepted_values`) | 5 | nature des données éCO2mix, code de filière, portée d'un jour férié, type de jour |
-| Tests métier (requêtes SQL) | 35 | **unicité** sur plusieurs colonnes (une ligne par région et par heure), **complétude** (aucune heure manquante sur la période), **plages** de valeurs plausibles, **continuité** des séries, **réconciliation** avec les totaux publiés par RTE, sommes des poids égales à 1 |
+| Tests métier (requêtes SQL) | 36 | **unicité** sur plusieurs colonnes (une ligne par région et par heure), **complétude** (aucune heure manquante sur la période), **plages** de valeurs plausibles, **continuité** des séries, **réconciliation** avec les totaux publiés par RTE, sommes des poids égales à 1 |
 
 Deux tests sont des avertissements, pour des anomalies de la source elle-même, gardées et
 signalées plutôt que corrigées : des regroupements suspects dans le registre, et des heures

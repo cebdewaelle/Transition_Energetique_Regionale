@@ -1694,3 +1694,65 @@ conformité avec le RGPD : registre des traitements, procédure de tri, droit à
 **Prochaine étape** : la rédaction du rapport E4.
 
 ------------------------------------------------------------------------------
+## 2026-12-01 (tableaux de bord des indicateurs)
+
+**Objectif du jour** : présenter le projet par ses indicateurs : ceux que publie l'observatoire, et
+ceux qui mesurent les objectifs du projet.
+
+**Fait** :
+- **Tableau « Indicateurs de l'observatoire »** (11 panneaux, par région et par période) :
+  - taux de couverture renouvelable, mois par mois, et part de chaque filière (B1) ;
+  - classement annuel des régions ;
+  - consommation et DJU jour par jour, et consommation selon le type de jour (B2) ;
+  - puissance installée par filière et par région (B3) ;
+  - heures suspectes de la source.
+- **Tableau « Pilotage du projet »** : les objectifs O1 à O8, mesurés par les traitements eux-mêmes
+  quand c'est possible.
+
+  | Objectif | Mesure | Valeur au 1er décembre |
+  |---|---|---|
+  | O2 écarts avec RTE au-delà de 0,1 point | test de réconciliation, à chaque `dbt test` | 0 |
+  | O3 tests réussis | `run_results.json`, à chaque `dbt test` | 100 % (173 réussis, 2 avertissements connus) |
+  | O4 retard du temps réel | consommateur, à chaque lot | 45 minutes |
+  | O7 tables Bronze documentées | catalogue, à chaque passage | 9 sur 9 |
+  | O8 comptes inactifs encore actifs | tri RGPD, chaque mois | 0 |
+
+  O1 (temps de préparation) et O5 (demandes par e-mail) ne se mesurent pas automatiquement : leur
+  cible est affichée, et O6 (délai d'alerte) reprend la mesure faite avec la supervision.
+- **Grafana lit les datamarts avec le compte `clickhouseGrafana`** (rôle `analyste`), par le plugin
+  ClickHouse. La source de données et les tableaux sont provisionnés, donc versionnés.
+- **Un compte de démonstration en lecture seule** (`analyste.demo`, rôle Viewer), créé au démarrage
+  par l'API de Grafana.
+- **Nouveau datamart `mart_parc_installe`** (besoin B3), avec ses tests, dont une réconciliation avec
+  le fait : `fact_parc_installe` n'était lisible que par dbt.
+- **Tests** : 395 tests Python (27 ajoutés) et 175 tests dbt (7 de plus) ; 16 cas dans la matrice
+  des accès de ClickHouse (4 de plus).
+
+**Décisions prises** :
+- **Grafana plutôt que Metabase** : déjà installé pour la supervision, il couvre les deux tableaux
+  sans service de plus. Metabase reste prévu en version 2, pour l'exploration libre par les
+  analystes.
+- **Les indicateurs du projet sont envoyés par les traitements**, au moment où ils se produisent,
+  plutôt que lus par Grafana dans Silver ou dans le catalogue : Grafana n'a besoin d'aucun droit de
+  plus que ceux d'un analyste.
+
+**Difficultés rencontrées** :
+- **Les résultats des tests dbt étaient perdus après chaque chargement** : le flow météo lançait
+  `dbt test` puis `dbt docs generate`, qui réécrit `run_results.json`. L'ordre est maintenant `run`,
+  `docs generate`, puis `test`, dans le flow comme dans la procédure d'installation.
+- **Une fois ces résultats conservés, le connecteur dbt du catalogue échouait** : il ne retrouve pas
+  les 28 tests rattachés aux tables Bronze (le même défaut des noms qui contiennent un point), et
+  passe sous son seuil de 90 % de réussite. Ces 28 résultats sont retirés de la copie qui lui est
+  transmise, et les 147 autres sont enregistrés.
+- **Les tests unitaires envoyaient des mesures au vrai Pushgateway** dès qu'ils exerçaient un
+  traitement réel : une fixture commune les retient désormais en mémoire.
+
+**Limites** :
+- **Prometheus garde 15 jours** : le tableau du projet montre l'état des indicateurs et leur
+  évolution sur deux semaines, pas un historique long.
+- **Les résultats des tests rattachés aux tables Bronze n'apparaissent pas dans le catalogue** : ils
+  restent visibles dans dbt et dans le tableau du projet.
+
+**Prochaine étape** : la rédaction du rapport E4.
+
+------------------------------------------------------------------------------

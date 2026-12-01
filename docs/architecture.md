@@ -48,7 +48,7 @@ flowchart TB
 
     subgraph Usages
         direction LR
-        ANA["Analystes<br/>requêtes SQL"]
+        ANA["Analystes<br/>SQL et tableaux de bord"]
         REST["API REST<br/>OAuth2, JWT"] --> PART["Partenaires"]
     end
 
@@ -59,8 +59,8 @@ flowchart TB
 par des scripts Python en batch ; l'API temps réel passe par le flux Redpanda (un producteur
 publie chaque relevé dans un topic, un consommateur les écrit par lots). Le lac stocke des tables
 Iceberg sur RustFS, décrites par le catalogue Polaris. ClickHouse les lit en lecture seule pour
-construire Silver, puis Gold, puis les datamarts, que consultent les analystes et, par l'API
-REST, les partenaires. Les flux sont détaillés en texte à la [section 5](#5-les-flux).
+construire Silver, puis Gold, puis les datamarts, que consultent les analystes, en SQL ou par
+les tableaux de bord de Grafana, et, par l'API REST, les partenaires. Les flux sont détaillés en texte à la [section 5](#5-les-flux).
 
 ### 1.2 Les services d'exploitation
 
@@ -163,3 +163,4 @@ passent par l'API REST, qui limite les données selon leur profil.
 | Orchestration | **Prefect** | Airflow : plus lourd (base, ordonnanceur, exécuteurs) pour une dizaine de flows |
 | Catalogue de données | **OpenMetadata** | Apache Atlas : centré sur Hadoop ; DataHub : plus de composants et de mémoire |
 | Supervision | **Prometheus, Alertmanager, Grafana** | Zabbix : moins adapté aux métriques des conteneurs et des services |
+| Tableaux de bord des indicateurs | **Grafana**, déjà installé pour la supervision, avec le plugin ClickHouse | Metabase : un service de plus, avec sa base ; prévu en version 2 pour l'exploration libre par les analystes |

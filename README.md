@@ -44,7 +44,7 @@ Les **bioénergies** (biomasse, biogaz, incinération des déchets), elles, brû
 - **Cycle de vie et RGPD** : maintenance hebdomadaire du lac (purge, compactage, expiration des snapshots, fichiers orphelins), procédure d'effacement, tri mensuel des comptes de l'API ; [registre des traitements](docs/rgpd/registre_traitements.md) et [procédure de tri](docs/rgpd/procedure_tri.md).
 - **Transformation (Data Warehouse)** : ClickHouse comme moteur OLAP + dbt (via dbt-clickhouse) pour les transformations SQL.
 - **Qualité des données** : tests dbt (schéma et contenu) + pytest (tests unitaires et d'intégration).
-- **Visualisation** : Metabase (connecteur ClickHouse natif, gratuit).
+- **Tableaux de bord** : Grafana, avec le plugin ClickHouse : indicateurs de l'observatoire (couverture renouvelable, effet de la météo, parc installé) et pilotage du projet (objectifs mesurés). Metabase, pour l'exploration libre par les analystes, est prévu en version 2.
 - **Conteneurisation** : Docker / Docker Compose pour faire tourner tous les services localement.
 
 **Tests & CI/CD (cible)** : pytest avec des tests unitaires et d'intégration, et un workflow GitHub Actions qui exécute pytest, `dbt run` et `dbt test`. En place aujourd'hui : workflow GitHub Actions lançant pytest, commits conventionnels vérifiés par commitizen.
@@ -127,7 +127,7 @@ précédente. Un message corrompu du flux temps réel est écarté et signalé, 
 
 | Commande | Rôle |
 |---|---|
-| `cd dbt && uv run dbt build` | Silver (nettoyage, dédoublonnage, homogénéisation des unités et des fuseaux), Gold (constellation : 3 dimensions, 3 faits) et datamarts, puis leurs 168 tests |
+| `cd dbt && uv run dbt build` | Silver (nettoyage, dédoublonnage, homogénéisation des unités et des fuseaux), Gold (constellation : 3 dimensions, 3 faits) et datamarts, puis leurs 175 tests |
 | `cd dbt && uv run dbt docs generate` | documentation et lignage des modèles (`dbt docs serve`) |
 
 dbt lit ses identifiants dans l'environnement : charger `.env` avant (`set -a; . ./.env; set +a`).

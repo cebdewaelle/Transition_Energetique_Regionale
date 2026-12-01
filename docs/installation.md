@@ -187,10 +187,14 @@ dbt lit ses identifiants dans l'environnement : `.env` est chargé dans le termi
 
 ```bash
 set -a; . ./.env; set +a
-(cd dbt && uv run dbt build && uv run dbt docs generate)
+(cd dbt && uv run dbt run && uv run dbt docs generate && uv run dbt test)
 ```
 
-**Vérification** : `dbt build` se termine par `ERROR=0` et deux avertissements connus (agrégats
+L'ordre compte : chaque commande dbt réécrit `dbt/target/run_results.json`, et `dbt test` vient en
+dernier pour que ce fichier garde les résultats des tests, lus par le catalogue de données et par
+le tableau de bord du projet.
+
+**Vérification** : `dbt test` se termine par `ERROR=0` et deux avertissements connus (agrégats
 suspects du registre, heures suspectes d'éCO2mix).
 
 ## 9. API REST
@@ -299,7 +303,7 @@ curl -s http://127.0.0.1:9090/api/v1/targets | python3 -c "import json,sys; prin
 | Prometheus | http://127.0.0.1:9090 | métriques et règles d'alerte |
 | Alertmanager | http://127.0.0.1:9093 | envoi des alertes |
 | Mailpit | http://127.0.0.1:8025 | boîte de réception des alertes |
-| Grafana | http://127.0.0.1:3000 | tableau de bord de supervision |
+| Grafana | http://127.0.0.1:3000 | tableaux de bord : indicateurs de l'observatoire, pilotage du projet, supervision |
 | Pushgateway | http://127.0.0.1:9091 | état de fin des flows |
 | OpenMetadata | http://127.0.0.1:8585 | catalogue de données |
 | API REST | http://127.0.0.1:8000 | mise à disposition des datamarts |
