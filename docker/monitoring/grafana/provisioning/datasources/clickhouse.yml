@@ -1,0 +1,18 @@
+# Les datamarts, lus avec l'utilisateur clickhouseGrafana (rôle analyste) : les tableaux de bord
+# voient exactement ce que voit un analyste, et rien de Silver ni de Gold.
+# Plugin : grafana-clickhouse-datasource, installé au démarrage (GF_PLUGINS_PREINSTALL_SYNC).
+apiVersion: 1
+datasources:
+  - name: ClickHouse
+    uid: clickhouse
+    type: grafana-clickhouse-datasource
+    editable: false
+    jsonData:
+      host: clickhouse
+      port: 8123
+      protocol: http
+      secure: false
+      username: $CLICKHOUSE_GRAFANA_USER
+      defaultDatabase: marts
+    secureJsonData:
+      password: $CLICKHOUSE_GRAFANA_PASSWORD

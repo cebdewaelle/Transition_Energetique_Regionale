@@ -351,12 +351,38 @@ services:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
       GF_USERS_ALLOW_SIGN_UP: "false"
       GF_AUTH_ANONYMOUS_ENABLED: "false"
+      # Plugin de la source ClickHouse, version figée, installé avant le démarrage.
+      GF_PLUGINS_PREINSTALL_SYNC: grafana-clickhouse-datasource@4.23.5
+      # Lus par le provisionnement de la source ClickHouse.
+      CLICKHOUSE_GRAFANA_USER: ${CLICKHOUSE_GRAFANA_USER}
+      CLICKHOUSE_GRAFANA_PASSWORD: ${CLICKHOUSE_GRAFANA_PASSWORD}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
     volumes:
       - ./docker/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./docker/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
       - grafana-data:/var/lib/grafana
     ports:
       - "127.0.0.1:3000:3000"
+
+  # Comptes de Grafana qui ne se provisionnent pas par fichier : le compte de démonstration.
+  grafana-setup:
+    image: alpine/curl:8.22.0
+    depends_on:
+      grafana:
+        condition: service_healthy
+    environment:
+      GRAFANA_ADMIN_USER: ${GRAFANA_ADMIN_USER}
+      GRAFANA_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
+      GRAFANA_DEMO_ANALYSTE: ${GRAFANA_DEMO_ANALYSTE}
+      GRAFANA_DEMO_ANALYSTE_PASSWORD: ${GRAFANA_DEMO_ANALYSTE_PASSWORD}
+    volumes:
+      - ./docker/monitoring/grafana/creer-comptes.sh:/creer-comptes.sh:ro
+    entrypoint: ["/bin/sh", "/creer-comptes.sh"]
 
   prefect-server:
     image: prefecthq/prefect:3.9.1-python3.12

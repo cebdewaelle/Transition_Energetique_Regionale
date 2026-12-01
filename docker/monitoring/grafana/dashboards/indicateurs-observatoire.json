@@ -1,0 +1,691 @@
+{
+  "uid": "indicateurs-observatoire",
+  "title": "Indicateurs de l'observatoire",
+  "description": "Couverture de la consommation par les renouvelables (B1), effet de la météo (B2) et parc installé (B3), par région. Source : datamarts, lus avec les droits d'un analyste.",
+  "tags": [
+    "indicateurs",
+    "E2",
+    "E5"
+  ],
+  "timezone": "browser",
+  "time": {
+    "from": "2024-01-01T00:00:00.000Z",
+    "to": "2026-08-31T23:59:59.000Z"
+  },
+  "refresh": "",
+  "schemaVersion": 39,
+  "editable": false,
+  "templating": {
+    "list": [
+      {
+        "name": "region",
+        "label": "Région",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-clickhouse-datasource",
+          "uid": "clickhouse"
+        },
+        "query": "SELECT nom_region FROM marts.mart_regions ORDER BY nom_region",
+        "definition": "SELECT nom_region FROM marts.mart_regions ORDER BY nom_region",
+        "current": {
+          "text": "Normandie",
+          "value": "Normandie"
+        },
+        "refresh": 1,
+        "sort": 0,
+        "multi": false,
+        "includeAll": false
+      },
+      {
+        "name": "annee",
+        "label": "Année du classement",
+        "type": "custom",
+        "query": "2024,2025",
+        "current": {
+          "text": "2025",
+          "value": "2025"
+        },
+        "options": [],
+        "multi": false,
+        "includeAll": false
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Taux de couverture renouvelable",
+      "description": "Production renouvelable divisée par la consommation, sur la période choisie : un rapport de sommes, et non une moyenne de taux mensuels (B1).",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT 100 * sum(production_enr_gwh) / sum(consommation_gwh) AS taux FROM marts.mart_couverture_mensuelle WHERE nom_region = '${region}' AND $__timeFilter(mois)"
+        }
+      ],
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "orange",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 40
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Consommation",
+      "description": "Consommation d'électricité de la région sur la période, en TWh.",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT sum(consommation_gwh) / 1000 AS twh FROM marts.mart_couverture_mensuelle WHERE nom_region = '${region}' AND $__timeFilter(mois)"
+        }
+      ],
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Production renouvelable",
+      "description": "Éolien, solaire, hydraulique et bioénergies, en TWh.",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT sum(production_enr_gwh) / 1000 AS twh FROM marts.mart_couverture_mensuelle WHERE nom_region = '${region}' AND $__timeFilter(mois)"
+        }
+      ],
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Heures suspectes dans la source",
+      "description": "Heures dont les deux demi-heures se contredisent dans éCO2mix : gardées et signalées, et non corrigées.",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT sum(nb_heures_suspectes) AS heures FROM marts.mart_couverture_mensuelle WHERE nom_region = '${region}' AND $__timeFilter(mois)"
+        }
+      ],
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Taux de couverture renouvelable, mois par mois",
+      "description": "Taux mensuel de la région choisie (B1). Les creux d'hiver suivent la hausse de la consommation, les pics le vent et l'hydraulique.",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT toDateTime(mois) AS time, taux_couverture_enr AS \"Taux de couverture\" FROM marts.mart_couverture_mensuelle WHERE nom_region = '${region}' AND $__timeFilter(mois) ORDER BY time"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 1,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "pointSize": 5,
+            "showPoints": "always",
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 6,
+      "type": "barchart",
+      "title": "Part de chaque filière dans la consommation",
+      "description": "Production de chaque filière renouvelable divisée par la consommation, par mois (B1).",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT formatDateTime(mois, '%Y-%m') AS mois_txt, part_eolien AS \"Éolien\", part_solaire AS \"Solaire\", part_hydraulique AS \"Hydraulique\", part_bioenergies AS \"Bioénergies\" FROM marts.mart_couverture_mensuelle WHERE nom_region = '${region}' AND $__timeFilter(mois) ORDER BY mois_txt"
+        }
+      ],
+      "options": {
+        "stacking": "normal",
+        "xField": "mois_txt",
+        "orientation": "vertical",
+        "xTickLabelRotation": -45,
+        "xTickLabelSpacing": 100,
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "showValue": "never",
+        "barWidth": 0.9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 1,
+          "custom": {
+            "fillOpacity": 85
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 7,
+      "type": "barchart",
+      "title": "Classement des régions sur l'année",
+      "description": "Taux de couverture annuel de chaque région, rapport des sommes de l'année (comme l'API : /couverture/{annee}).",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT nom_region, round(100 * sum(production_enr_gwh) / sum(consommation_gwh), 1) AS \"Taux de couverture\" FROM marts.mart_couverture_mensuelle WHERE toYear(mois) = ${annee} GROUP BY nom_region ORDER BY \"Taux de couverture\" DESC"
+        }
+      ],
+      "options": {
+        "orientation": "horizontal",
+        "xField": "nom_region",
+        "showValue": "always",
+        "legend": {
+          "showLegend": false
+        },
+        "barWidth": 0.8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 1,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          },
+          "custom": {
+            "fillOpacity": 85
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 8,
+      "type": "barchart",
+      "title": "Consommation par habitant selon le type de jour",
+      "description": "Moyenne journalière par type de jour (B2) : un jour férié se consomme comme un dimanche.",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 12,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT type_jour, round(avg(consommation_kwh_par_habitant), 1) AS \"kWh par habitant et par jour\" FROM marts.mart_consommation_dju WHERE nom_region = '${region}' AND $__timeFilter(date_jour) GROUP BY type_jour ORDER BY \"kWh par habitant et par jour\" DESC"
+        }
+      ],
+      "options": {
+        "orientation": "horizontal",
+        "xField": "type_jour",
+        "showValue": "always",
+        "legend": {
+          "showLegend": false
+        },
+        "barWidth": 0.7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 1,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          },
+          "custom": {
+            "fillOpacity": 85
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Consommation et DJU, jour par jour",
+      "description": "Effet du froid sur la consommation (B2) : les deux courbes montent ensemble l'hiver. DJU = 18 − (Tmin + Tmax) / 2, ramené à 0.",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT toDateTime(date_jour) AS time, consommation_kwh_par_habitant AS \"Consommation (kWh par habitant)\", dju AS \"DJU\" FROM marts.mart_consommation_dju WHERE nom_region = '${region}' AND $__timeFilter(date_jour) ORDER BY time"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 1,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DJU"
+            },
+            "properties": [
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 10,
+      "type": "barchart",
+      "title": "Puissance installée par filière (dernière version du registre)",
+      "description": "Puissance maximale installée de chaque filière dans la région, en MW (B3).",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 30,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT libelle_filiere, round(puissance_mw) AS \"Puissance (MW)\" FROM marts.mart_parc_installe WHERE nom_region = '${region}' AND date_version = (SELECT max(date_version) FROM marts.mart_parc_installe) ORDER BY \"Puissance (MW)\" DESC"
+        }
+      ],
+      "options": {
+        "orientation": "horizontal",
+        "xField": "libelle_filiere",
+        "showValue": "always",
+        "legend": {
+          "showLegend": false
+        },
+        "barWidth": 0.7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "purple"
+          },
+          "custom": {
+            "fillOpacity": 85
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 11,
+      "type": "barchart",
+      "title": "Parc renouvelable installé, par région",
+      "description": "Puissance renouvelable installée par région et par filière, en MW (B3).",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 30,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT nom_region, round(sumIf(puissance_mw, code_filiere = 'EOLIE')) AS \"Éolien\", round(sumIf(puissance_mw, code_filiere = 'SOLAI')) AS \"Solaire\", round(sumIf(puissance_mw, code_filiere = 'HYDLQ')) AS \"Hydraulique\", round(sumIf(puissance_mw, code_filiere = 'BIOEN')) AS \"Bioénergies\" FROM marts.mart_parc_installe WHERE date_version = (SELECT max(date_version) FROM marts.mart_parc_installe) GROUP BY nom_region ORDER BY nom_region"
+        }
+      ],
+      "options": {
+        "stacking": "normal",
+        "orientation": "horizontal",
+        "xField": "nom_region",
+        "showValue": "never",
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "barWidth": 0.8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "custom": {
+            "fillOpacity": 85
+          }
+        },
+        "overrides": []
+      }
+    }
+  ]
+}
