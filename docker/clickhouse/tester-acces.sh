@@ -34,6 +34,12 @@ cas "$A" "$AP" "créer une table dans marts" refusé "CREATE TABLE marts.essai (
 cas "$A" "$AP" "supprimer un datamart" refusé "DROP VIEW marts.mart_couverture_mensuelle"
 cas "$A" "$AP" "créer un utilisateur" refusé "CREATE USER essai_acces"
 
+G="$CLICKHOUSE_GRAFANA_USER"; GP="$CLICKHOUSE_GRAFANA_PASSWORD"
+cas "$G" "$GP" "lire un datamart (parc installé)" autorisé "SELECT count() FROM marts.mart_parc_installe"
+cas "$G" "$GP" "lire les faits Gold" refusé "SELECT count() FROM gold.fact_parc_installe"
+cas "$G" "$GP" "lire le journal des requêtes" refusé "SELECT count() FROM system.query_log"
+cas "$G" "$GP" "modifier un datamart" refusé "DROP VIEW marts.mart_parc_installe"
+
 D="$CLICKHOUSE_DBT_USER"; DP="$CLICKHOUSE_DBT_PASSWORD"
 cas "$D" "$DP" "lire les sources Iceberg (Bronze)" autorisé 'SELECT count() FROM polaris.`bronze.ref_departements`'
 cas "$D" "$DP" "lire les faits Gold" autorisé "SELECT count() FROM gold.fact_energie_horaire"
