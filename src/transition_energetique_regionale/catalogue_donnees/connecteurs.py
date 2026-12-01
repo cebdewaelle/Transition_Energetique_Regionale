@@ -26,6 +26,7 @@ from transition_energetique_regionale.catalogue_donnees.documentation import (
     appliquer_metadonnees,
     completer_colonnes_sources,
     durees_conservation,
+    resultats_rattachables,
 )
 from transition_energetique_regionale.indicateurs import compter_tables_documentees, signaler_documentation
 from transition_energetique_regionale.maintenance import lire_cycle_de_vie
@@ -126,6 +127,12 @@ def executer(nom: str) -> str:
         if nom == "rustfs":
             manifeste = ecrire_prive(Path(dossier), "manifeste.json", json.dumps(manifeste_stockage()))
             variables["MANIFESTE_STOCKAGE"] = str(manifeste)
+        if nom == "dbt":
+            cible = RACINE / "dbt" / "target"
+            resultats, retires = resultats_rattachables(
+                json.loads((cible / "manifest.json").read_text()), json.loads((cible / "run_results.json").read_text())
+            )
+            variables["RESULTATS_DBT"] = str(ecrire_prive(Path(dossier), "run_results.json", json.dumps(resultats)))
         configuration = ecrire_prive(
             Path(dossier), f"{nom}.yml", yaml.safe_dump(charger_configuration(nom, variables))
         )
@@ -141,7 +148,8 @@ def executer(nom: str) -> str:
         raise RuntimeError(f"Connecteur {nom} en échec (code {resultat.returncode}) :\n{fin}")
     if nom == "dbt":
         colonnes = completer_colonnes_sources(client_robot(), RACINE / "dbt" / "target" / "manifest.json")
-        fin += f"\nColonnes Bronze documentées depuis les sources dbt : {colonnes}"
+        fin += (f"\nColonnes Bronze documentées depuis les sources dbt : {colonnes}"
+                f"\nRésultats de tests non transmis (tables Bronze) : {retires}")
     return fin
 
 

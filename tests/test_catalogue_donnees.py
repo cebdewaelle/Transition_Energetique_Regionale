@@ -159,14 +159,56 @@ def test_un_connecteur_en_echec_leve_une_erreur(lancement):
         connecteurs.executer("redpanda")
 
 
-def test_dbt_complete_ensuite_les_colonnes_bronze(lancement, monkeypatch):
-    completer = MagicMock(return_value=26)
-    monkeypatch.setattr(connecteurs, "completer_colonnes_sources", completer)
+MANIFESTE_DBT = {
+    "sources": {"source.p.bronze.registre": {"identifier": "bronze.registre"},
+                "source.p.autre.table": {"identifier": "table_sans_point"}},
+    "nodes": {
+        "test.p.unique_registre": {"resource_type": "test", "attached_node": "source.p.bronze.registre",
+                                   "depends_on": {"nodes": ["source.p.bronze.registre"]}},
+        "test.p.silver_dedoublonnage": {"resource_type": "test", "attached_node": None,
+                                        "depends_on": {"nodes": ["source.p.bronze.registre", "model.p.silver"]}},
+        "test.p.not_null_silver": {"resource_type": "test", "attached_node": "model.p.silver",
+                                   "depends_on": {"nodes": ["model.p.silver"]}},
+        "test.p.unique_autre": {"resource_type": "test", "attached_node": "source.p.autre.table",
+                                "depends_on": {"nodes": ["source.p.autre.table"]}},
+        "model.p.silver": {"resource_type": "model"},
+    },
+}
+RESULTATS_DBT = {"metadata": {}, "results": [{"unique_id": uid, "status": "pass"} for uid in MANIFESTE_DBT["nodes"]]}
+
+
+def test_seuls_les_tests_rattaches_a_une_table_bronze_sont_retires():
+    filtres, retires = documentation.resultats_rattachables(MANIFESTE_DBT, RESULTATS_DBT)
+
+    assert retires == 2
+    assert [r["unique_id"] for r in filtres["results"]] == ["test.p.not_null_silver", "test.p.unique_autre", "model.p.silver"]
+
+
+def test_dbt_recoit_des_resultats_filtres_puis_complete_les_colonnes_bronze(lancement, monkeypatch, tmp_path):
+    cible = tmp_path / "dbt" / "target"
+    cible.mkdir(parents=True)
+    (cible / "manifest.json").write_text(json.dumps(MANIFESTE_DBT))
+    (cible / "run_results.json").write_text(json.dumps(RESULTATS_DBT))
+    monkeypatch.setattr(connecteurs, "RACINE", tmp_path)
+    lus = []
+
+    def faux_run(commande, **options):
+        configuration = yaml.safe_load(Path(commande[commande.index("-c") + 1]).read_text())
+        chemin = configuration["source"]["sourceConfig"]["config"]["dbtConfigSource"]["dbtRunResultsFilePath"]
+        lus.append((configuration, json.loads(Path(chemin).read_text())))
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(connecteurs.subprocess, "run", faux_run)
+    monkeypatch.setattr(connecteurs, "completer_colonnes_sources", MagicMock(return_value=26))
     monkeypatch.setattr(connecteurs, "client_robot", MagicMock())
 
-    assert "Colonnes Bronze documentées depuis les sources dbt : 26" in connecteurs.executer("dbt")
-    assert lancement["configuration"]["source"]["sourceConfig"]["config"]["dbtConfigSource"]["dbtManifestFilePath"] \
-        == str(RACINE / "dbt" / "target" / "manifest.json")
+    fin = connecteurs.executer("dbt")
+
+    (configuration, resultats), = lus
+    assert configuration["source"]["sourceConfig"]["config"]["dbtConfigSource"]["dbtManifestFilePath"] == str(cible / "manifest.json")
+    assert len(resultats["results"]) == 3
+    assert "Colonnes Bronze documentées depuis les sources dbt : 26" in fin
+    assert "Résultats de tests non transmis (tables Bronze) : 2" in fin
 
 
 # --- compléments de documentation ---
