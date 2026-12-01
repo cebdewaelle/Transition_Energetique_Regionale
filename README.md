@@ -68,19 +68,104 @@ Le projet travaille à l'échelle des **12 régions métropolitaines** couvertes
 
 # Démarrage
 
-```
-cp .env.example .env    # puis renseigner ses propres valeurs
-docker compose up -d
+La procédure complète, de la machine neuve à la vérification finale, est dans
+[docs/installation.md](docs/installation.md). En résumé :
+
+```bash
+uv sync                          # dépendances Python
+python3 docker/generer-env.py    # .env avec des secrets aléatoires
+docker compose up -d             # stockage, catalogue, entrepôt, flux, supervision, OpenMetadata
 ```
 
-Lance RustFS, PostgreSQL, Polaris, ClickHouse, Redpanda, le serveur Prefect, la supervision et OpenMetadata (`COMPOSE_FILE` du `.env` ajoute `docker-compose.catalogue.yml`), puis crée le bucket, le catalogue Iceberg et la connexion de ClickHouse au catalogue.
 
-Mise en place du catalogue de données, puis premier passage des connecteurs :
+# Les scripts
 
+Tous les scripts sont des modules Python du paquet `transition_energetique_regionale`
+(`src/`). Ils se lancent depuis la racine du projet, avec `uv run python -m <module>`, et lisent
+leur configuration dans `.env`.
+
+## Dépendances
+
+- **Langage** : Python 3.12, dépendances gérées par uv (`pyproject.toml`, versions figées dans
+  `uv.lock`) : `uv sync` les installe.
+- **Bibliothèques principales** :
+
+  | Bibliothèque | Usage |
+  |---|---|
+  | `requests` | appels aux API (ODRE, Open-Meteo, API Géo) et téléchargement des exports |
+  | `beautifulsoup4` | scraping de Wikipédia |
+  | `psycopg` | base de référence PostgreSQL |
+  | `pyiceberg`, `pyarrow` | lecture et écriture des tables Iceberg (Bronze) |
+  | `confluent-kafka` | producteur et consommateur du flux temps réel |
+  | `dbt-core`, `dbt-clickhouse` | transformations Silver, Gold et datamarts |
+  | `clickhouse-connect` | requêtes de l'API sur ClickHouse |
+  | `fastapi`, `uvicorn`, `pyjwt`, `pwdlib` | API REST, jetons JWT, hachage Argon2 |
+  | `prefect` | orchestration et planification |
+  | `prometheus-client` | état des flows pour la supervision |
+
+- **Services externes** : le stack Docker (`docker compose up -d`), et l'accès à Internet pour
+  les sources de données.
+
+## Collecte : des sources vers le lac (Bronze)
+
+| Module | Type de source | Source → destination | Options |
+|---|---|---|---|
+| `referentiel` | service web et fichiers | API Géo (régions, départements, communes) et `donnees_reference/*.csv` → base PostgreSQL `referentiel` | — |
+| `bronze_referentiel` | base de données | PostgreSQL (`region`, `departement`, `filiere`, `variable_meteo`) → `bronze.ref_*` | — |
+| `jours_feries` | page web (scraping) | Wikipédia, version figée par lien permanent → `bronze.ref_jours_feries` | — |
+| `open_meteo` | service web | API d'archives Open-Meteo, un point par département → `bronze.meteo_horaire` | période dans le code ; `ingerer_periode(debut, fin)` pour une autre |
+| `eco2mix` | fichier de données | export Parquet de l'ODRE → `bronze.eco2mix_regional` | — |
+| `registre` | fichier de données | export Parquet de l'ODRE → `bronze.registre`, tagué `registre-AAAA` | — |
+| `temps_reel_producteur` | service web | API éCO2mix temps réel → topic Redpanda `eco2mix-temps-reel` | `--heures` (3 par défaut) |
+| `temps_reel_consommateur` | système big data (flux) | topic Redpanda → `bronze.eco2mix_temps_reel` | `--taille-lot`, `--duree` |
+
+Chaque script contrôle ce qu'il a reçu avant d'écrire : un export incomplet, une région
+manquante ou une réponse d'API invalide arrête le script, et la table Bronze garde sa version
+précédente. Un message corrompu du flux temps réel est écarté et signalé, sans arrêter le flux.
+
+## Agrégation et import : du lac à l'entrepôt
+
+| Commande | Rôle |
+|---|---|
+| `cd dbt && uv run dbt build` | Silver (nettoyage, dédoublonnage, homogénéisation des unités et des fuseaux), Gold (constellation : 3 dimensions, 3 faits) et datamarts, puis leurs 168 tests |
+| `cd dbt && uv run dbt docs generate` | documentation et lignage des modèles (`dbt docs serve`) |
+
+dbt lit ses identifiants dans l'environnement : charger `.env` avant (`set -a; . ./.env; set +a`).
+Les règles de nettoyage et d'agrégation sont détaillées dans [docs/agregation.md](docs/agregation.md),
+et les requêtes d'extraction dans [docs/requetes.md](docs/requetes.md).
+
+## Mise à disposition, catalogue et exploitation
+
+| Module ou commande | Rôle | Options |
+|---|---|---|
+| `uv run uvicorn transition_energetique_regionale.api.principal:app` | API REST (documentation sur `/docs`) | `--host 127.0.0.1 --port 8000` |
+| `api.comptes` | comptes de l'API | `ajouter <identifiant> <profil>`, `desactiver`, `supprimer` |
+| `catalogue_donnees.mise_en_place` | organisation du catalogue OpenMetadata | — |
+| `catalogue_donnees.connecteurs` | connecteurs d'OpenMetadata | noms des connecteurs (tous par défaut) |
+| `maintenance` | cycle de vie du lac et effacement | `maintenir [--appliquer]`, `effacer <table> <filtre> [--appliquer]`, `chercher`, `temoin` |
+| `pipeline` | planifications Prefect de tous les flows | — |
+
+## Tests
+
+```bash
+uv run pytest -q                                  # tests Python
+cd dbt && uv run dbt test                         # tests des données
+bash docker/tester-acces-sources.sh               # droits sur Polaris, RustFS, ClickHouse, PostgreSQL
+docker compose exec clickhouse bash /scripts/tester-acces.sh   # droits dans ClickHouse
 ```
-uv run python -m transition_energetique_regionale.catalogue_donnees.mise_en_place
-uv run python -m transition_energetique_regionale.catalogue_donnees.connecteurs
-```
+
+
+# Documentation
+
+| Document | Contenu |
+|---|---|
+| [docs/installation.md](docs/installation.md) | procédure d'installation complète, et vérifications |
+| [docs/architecture.md](docs/architecture.md) | schéma d'architecture, sources, zones, nommage, partitionnement, choix techniques |
+| [docs/modeles.md](docs/modeles.md) | modèles MERISE de la base de référence, modèle en constellation de l'entrepôt |
+| [docs/requetes.md](docs/requetes.md) | requêtes d'extraction et leurs optimisations |
+| [docs/agregation.md](docs/agregation.md) | nettoyage, homogénéisation et agrégation (dbt) |
+| [docs/api/openapi.json](docs/api/openapi.json) | spécification OpenAPI de l'API REST (documentation interactive sur `/docs`) |
+| [docs/rgpd/](docs/rgpd/) | registre des traitements et procédure de tri des données |
 
 
 # Avancement
