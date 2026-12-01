@@ -455,3 +455,18 @@ def test_la_recherche_trouve_les_tables_de_chaque_couche(catalogue_reel):
 
     for couche in ("polaris.", "silver.", "gold.", "marts."):
         assert any(f".default.{couche}" in nom for nom in noms), couche
+
+
+def test_la_duree_de_conservation_vient_du_cycle_de_vie():
+    from transition_energetique_regionale.maintenance import lire_cycle_de_vie
+
+    cycle = lire_cycle_de_vie()
+    durees = {e["nom"]: e["proprietes"]["dureeConservation"] for e in documentation.durees_conservation(cycle)}
+
+    assert durees['lakehouse-clickhouse.default.polaris."bronze.eco2mix_temps_reel"'] == \
+        "Lignes : 395 jours, puis purge. Historique (time travel) : 7 jours."
+    assert durees['lakehouse-clickhouse.default.polaris."bronze.registre"'].startswith("Lignes : illimitée.")
+    assert "365 jours sans connexion" in durees[documentation.COMPTES_API]
+    # Les tables que le connecteur ne catalogue pas sont ignorées.
+    assert not any("sentinelle" in nom for nom in durees)
+    assert len(durees) == len(cycle["tables"]) - len(documentation.HORS_CATALOGUE) + 1

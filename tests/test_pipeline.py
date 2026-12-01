@@ -209,3 +209,51 @@ def test_un_prefect_injoignable_ne_fait_pas_echouer_l_alimentation(monkeypatch):
     pipeline.declencher_catalogue.fn()
 
     assert "non planifiée" in journal.warning.call_args.args[0]
+
+
+# --- cycle de vie ---
+
+
+def test_la_maintenance_applique_puis_relance_le_profil_du_catalogue(monkeypatch):
+    rapport = MagicMock(table="eco2mix_temps_reel", lignes_purgees=0, partitions_compactees=["2026-11-30"],
+                        snapshots_expires=[1, 2], orphelins=["f"], octets_liberes=2_097_152)
+    appels = []
+    monkeypatch.setattr(pipeline, "maintenir_lac", lambda appliquer: appels.append(("maintenir", appliquer)) or [rapport])
+    monkeypatch.setattr(pipeline, "declencher_catalogue", lambda deploiement: appels.append(("catalogue", deploiement)))
+    journal = MagicMock()
+    monkeypatch.setattr(pipeline, "get_run_logger", lambda: journal)
+
+    pipeline.pipeline_maintenance.fn()
+
+    assert appels == [("maintenir", True), ("catalogue", "pipeline-catalogue/profil-horaire")]
+    assert "1 partitions compactées, 2 snapshots expirés, 1 orphelins (2.0 Mo)" in journal.info.call_args.args[0]
+
+
+def test_la_maintenance_en_simulation_ne_relance_pas_le_catalogue(monkeypatch):
+    monkeypatch.setattr(pipeline, "maintenir_lac", lambda appliquer: [])
+    declencher = MagicMock()
+    monkeypatch.setattr(pipeline, "declencher_catalogue", declencher)
+    monkeypatch.setattr(pipeline, "get_run_logger", MagicMock())
+
+    pipeline.pipeline_maintenance.fn(appliquer=False)
+
+    declencher.assert_not_called()
+
+
+def test_le_tri_rgpd_suit_le_cycle_de_vie_et_ne_journalise_que_des_nombres(monkeypatch):
+    from datetime import timedelta
+
+    recu = {}
+
+    def trier(inactivite, delai_suppression, appliquer):
+        recu.update(inactivite=inactivite, delai_suppression=delai_suppression, appliquer=appliquer)
+        return {"a_desactiver": ["ancien.analyste"], "a_supprimer": []}
+
+    monkeypatch.setattr(pipeline, "trier_comptes", trier)
+    journal = MagicMock()
+    monkeypatch.setattr(pipeline, "get_run_logger", lambda: journal)
+
+    assert pipeline.pipeline_rgpd.fn() == {"a_desactiver": 1, "a_supprimer": 0}
+    assert recu == {"inactivite": timedelta(days=365), "delai_suppression": timedelta(days=90), "appliquer": True}
+    # L'identifiant est une donnée personnelle : il n'apparaît pas dans le journal de Prefect.
+    assert "ancien.analyste" not in journal.info.call_args.args[0]
