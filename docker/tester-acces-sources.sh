@@ -90,6 +90,7 @@ verifier "catalogue : lire une table Gold" autorisé "$(clickhouse_catalogue 'SE
 verifier "catalogue : écrire dans une table Gold" refusé \
   "$(clickhouse_catalogue 'INSERT INTO gold.dim_region SELECT * FROM gold.dim_region LIMIT 0')" ClickHouse
 verifier "catalogue : créer une table" refusé "$(clickhouse_catalogue 'CREATE TABLE silver.essai_acces (x Int8) ENGINE = Memory')" ClickHouse
+verifier "catalogue : lire le journal des requêtes (RGPD)" refusé "$(clickhouse_catalogue 'SELECT count() FROM system.query_log')" ClickHouse
 
 # --- PostgreSQL, rôle du catalogue : le référentiel, et seulement la structure du schéma api ---
 postgres_catalogue() {

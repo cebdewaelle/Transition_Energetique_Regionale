@@ -229,6 +229,8 @@ services:
       # Lancés par ordre alphabétique, à la première initialisation du volume seulement.
       - ./docker/clickhouse/create-catalog.sh:/docker-entrypoint-initdb.d/01-create-catalog.sh:ro
       - ./docker/clickhouse/create-access.sh:/docker-entrypoint-initdb.d/02-create-access.sh:ro
+      # Durées de conservation des journaux système (requêtes, journaux techniques).
+      - ./docker/clickhouse/config.d/journaux.xml:/etc/clickhouse-server/config.d/journaux.xml:ro
       # Matrice des accès, à lancer à la demande (hors de l'initialisation).
       - ./docker/clickhouse/tester-acces.sh:/scripts/tester-acces.sh:ro
     depends_on:
