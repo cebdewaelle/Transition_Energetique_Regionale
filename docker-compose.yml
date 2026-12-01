@@ -20,8 +20,8 @@ services:
   rustfs:
     image: rustfs/rustfs:1.0.0
     ports:
-      - "9000:9000" # S3 API port
-      - "9001:9001" # Console port
+      - "127.0.0.1:9000:9000" # S3 API port
+      - "127.0.0.1:9001:9001" # Console port
     environment:
       RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY}
       RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY}
@@ -93,7 +93,7 @@ services:
     image: apache/polaris:1.8.0
     ports:
       # API port
-      - "8181:8181"
+      - "127.0.0.1:8181:8181"
     depends_on:
       rustfs:
         condition: service_healthy
@@ -204,7 +204,7 @@ services:
     image: clickhouse/clickhouse-server:26.8.36.3
     ports:
       # Interface HTTP (le port natif 9000 reste interne : RustFS l'utilise déjà sur l'hôte)
-      - "8123:8123"
+      - "127.0.0.1:8123:8123"
     environment:
       CLICKHOUSE_USER: ${CLICKHOUSE_USER}
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD}
@@ -360,7 +360,7 @@ services:
     image: prefecthq/prefect:3.9.1-python3.12
     command: prefect server start --host 0.0.0.0
     ports:
-      - "4200:4200"
+      - "127.0.0.1:4200:4200"
     volumes:
       - prefect-data:/root/.prefect
     healthcheck:
