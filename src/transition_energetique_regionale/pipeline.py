@@ -46,9 +46,10 @@ def pipeline_meteo(debut: str | None = None, fin: str | None = None) -> None:
 
     ingerer(debut, fin)
     lancer_dbt("run")
-    lancer_dbt("test")
-    # catalog.json, lu par le connecteur dbt du catalogue de données.
+    # catalog.json, lu par le connecteur dbt du catalogue de données. Avant les tests : chaque
+    # commande dbt réécrit run_results.json, qui doit garder les résultats des tests.
     lancer_dbt("docs generate")
+    lancer_dbt("test")
     declencher_catalogue()
 
 

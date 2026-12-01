@@ -42,8 +42,9 @@ def test_le_flow_enchaine_ingestion_dbt_puis_catalogue(etapes):
     assert etapes == [
         ("ingerer", "2024-01-01", "2024-01-31"),
         ("dbt", "run"),
-        ("dbt", "test"),
+        # Avant les tests : chaque commande dbt réécrit run_results.json.
         ("dbt", "docs generate"),
+        ("dbt", "test"),
         ("catalogue",),
     ]
 
