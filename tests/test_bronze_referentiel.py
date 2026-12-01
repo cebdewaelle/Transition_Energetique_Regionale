@@ -129,6 +129,17 @@ def test_chaque_requete_renvoie_les_colonnes_du_schema_bronze(lecture, table):
     assert lignes_arrow.num_rows == len(lignes)
 
 
+def test_les_coordonnees_exactes_en_base_arrivent_en_flottants(lecture):
+    # En base, numeric(9,6) : psycopg renverrait des Decimal, que pyarrow refuse en float64.
+    lignes = bronze_referentiel.extraire(lecture, "ref_departements")
+    if not lignes:
+        pytest.skip("base de référence vide : lancer l'import d'abord")
+
+    assert all(isinstance(ligne["longitude"], float) and isinstance(ligne["latitude"], float) for ligne in lignes)
+    # 6 décimales au plus : la précision du type en base.
+    assert all(round(ligne["longitude"], 6) == ligne["longitude"] for ligne in lignes)
+
+
 def test_le_role_de_lecture_ne_peut_pas_ecrire(lecture):
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
         lecture.execute("INSERT INTO region VALUES ('99', 'Région d''essai')")
