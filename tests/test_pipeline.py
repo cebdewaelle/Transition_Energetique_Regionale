@@ -246,9 +246,11 @@ def test_le_tri_rgpd_suit_le_cycle_de_vie_et_ne_journalise_que_des_nombres(monke
 
     recu = {}
 
-    def trier(inactivite, delai_suppression, appliquer):
-        recu.update(inactivite=inactivite, delai_suppression=delai_suppression, appliquer=appliquer)
-        return {"a_desactiver": ["ancien.analyste"], "a_supprimer": []}
+    def trier(inactivite, delai_suppression, appliquer=False):
+        if appliquer:
+            recu.update(inactivite=inactivite, delai_suppression=delai_suppression, appliquer=appliquer)
+            return {"a_desactiver": ["ancien.analyste"], "a_supprimer": []}
+        return {"a_desactiver": [], "a_supprimer": []}  # après le tri, plus rien à désactiver
 
     monkeypatch.setattr(pipeline, "trier_comptes", trier)
     journal = MagicMock()

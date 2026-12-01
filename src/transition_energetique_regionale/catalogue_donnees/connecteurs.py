@@ -22,10 +22,12 @@ from transition_energetique_regionale.catalogue import charger_catalogue
 from transition_energetique_regionale.catalogue_donnees.api import client_robot
 from transition_energetique_regionale.catalogue_donnees.documentation import (
     appliquer_lignage,
+    HORS_CATALOGUE,
     appliquer_metadonnees,
     completer_colonnes_sources,
     durees_conservation,
 )
+from transition_energetique_regionale.indicateurs import compter_tables_documentees, signaler_documentation
 from transition_energetique_regionale.maintenance import lire_cycle_de_vie
 
 RACINE = Path(__file__).resolve().parents[3]
@@ -113,8 +115,11 @@ def executer(nom: str) -> str:
         entites = appliquer_metadonnees(om, complements["entites"])
         durees = appliquer_metadonnees(om, durees_conservation(lire_cycle_de_vie()))
         liens = appliquer_lignage(om, complements["liens"])
+        # Indicateur O7 : les tables Bronze complètement documentées, une fois les compléments posés.
+        documentees, total = compter_tables_documentees(om, HORS_CATALOGUE)
+        signaler_documentation(documentees, total)
         return (f"Entités documentées : {entites}\nDurées de conservation : {durees}\n"
-                f"Liens de lignage appliqués : {liens}")
+                f"Liens de lignage appliqués : {liens}\nTables Bronze documentées : {documentees} sur {total}")
 
     with tempfile.TemporaryDirectory(prefix="openmetadata-") as dossier:
         variables = dict(os.environ, DOSSIER_DBT=str(RACINE / "dbt"))
