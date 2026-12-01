@@ -114,7 +114,9 @@ services:
       interval: 2s
       timeout: 10s
       retries: 10
-      start_period: 10s
+      # Un démarrage à froid (machine qui vient de démarrer) dépasse 25 secondes : sans ce
+      # délai, Compose abandonne ClickHouse et les services qui dépendent de Polaris.
+      start_period: 60s
 
   setup_bucket:
     image: amazon/aws-cli:2.37.4
