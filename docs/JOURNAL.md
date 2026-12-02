@@ -1756,3 +1756,32 @@ ceux qui mesurent les objectifs du projet.
 **Prochaine étape** : la rédaction du rapport E4.
 
 ------------------------------------------------------------------------------
+## 2026-12-02 (gouvernance des accès)
+
+**Objectif du jour** : réunir dans un seul document les groupes d'accès, leurs droits et les
+procédures pour les faire évoluer, jusque-là dispersés dans les scripts de chaque outil.
+
+**Fait** :
+- **`docs/acces.md`** :
+  - les principes (droits donnés aux rôles, moindre privilège, secrets hors du dépôt) ;
+  - les cinq groupes (administration, ingénierie des données, analyse, partenaires, applications),
+    avec leurs besoins, ce qu'ils obtiennent et ce qui leur est refusé ;
+  - les droits outil par outil : Polaris, RustFS, ClickHouse, PostgreSQL, API, OpenMetadata,
+    Grafana, et les services sans authentification ;
+  - les comptes individuels, et la protection de la seule donnée personnelle ;
+  - les procédures : ajouter un analyste ou un partenaire, retirer un accès, modifier les droits
+    d'un groupe, ajouter une application, renouveler un secret, revue annuelle ;
+  - les contrôles et les limites connues.
+- **Un test garde le document à jour** : chaque rôle, compte, groupe ou équipe créé par les scripts
+  de droits (28 aujourd'hui) doit y figurer.
+
+**Décisions prises** :
+- **Les scripts font foi, le document les décrit** : toute modification de droits passe par le
+  script de l'outil, rejoué, puis par un cas ajouté à la matrice d'accès.
+
+**Limites** :
+- **Pas d'annuaire commun** : les comptes nominatifs sont créés et retirés dans chaque outil.
+
+**Prochaine étape** : la rédaction du rapport E4.
+
+------------------------------------------------------------------------------
