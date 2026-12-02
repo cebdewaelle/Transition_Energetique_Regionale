@@ -3,12 +3,12 @@
 -- manque donc aux faits horaires. Renvoie les jours où l'écart dépasse 0,01 %.
 with horaire as (
     select code_region, date_jour, sum(consommation_mw) as consommation_mwh
-    from {{ ref('fait_energie_horaire') }}
+    from {{ ref('fact_energie_horaire') }}
     group by code_region, date_jour
 )
 
 select j.code_region, j.date_jour, j.consommation_mwh, h.consommation_mwh as consommation_horaire_mwh
-from {{ ref('fait_energie_journaliere') }} as j
+from {{ ref('fact_energie_journaliere') }} as j
 inner join horaire as h
     on h.code_region = j.code_region
     and h.date_jour = j.date_jour

@@ -7,6 +7,7 @@ from prefect.deployments import run_deployment
 from datetime import date, timedelta
 from transition_energetique_regionale.api.comptes import trier_comptes
 from transition_energetique_regionale.catalogue_donnees.connecteurs import CONNECTEURS, executer
+from transition_energetique_regionale.indicateurs import signaler_comptes_inactifs, signaler_tests_dbt
 from transition_energetique_regionale.maintenance import lire_cycle_de_vie, maintenir_lac
 from transition_energetique_regionale.open_meteo import ingerer_periode
 from transition_energetique_regionale.supervision import a_l_echec, a_la_reussite
@@ -28,6 +29,12 @@ def lancer_dbt(commande: str) -> None:
         ["dbt", *commande.split()], cwd=DOSSIER_DBT, capture_output=True, text=True
     )
     get_run_logger().info(resultat.stdout)
+    if commande == "test":
+        # Avant l'éventuelle erreur : des tests en échec sont justement l'indicateur à suivre.
+        try:
+            signaler_tests_dbt()
+        except (OSError, ValueError, KeyError) as erreur:
+            get_run_logger().warning(f"Résultats des tests dbt non signalés : {erreur}")
     if resultat.returncode != 0:
         get_run_logger().error(resultat.stderr)
         raise RuntimeError(f"dbt {commande} a échoué")
@@ -46,9 +53,10 @@ def pipeline_meteo(debut: str | None = None, fin: str | None = None) -> None:
 
     ingerer(debut, fin)
     lancer_dbt("run")
-    lancer_dbt("test")
-    # catalog.json, lu par le connecteur dbt du catalogue de données.
+    # catalog.json, lu par le connecteur dbt du catalogue de données. Avant les tests : chaque
+    # commande dbt réécrit run_results.json, qui doit garder les résultats des tests.
     lancer_dbt("docs generate")
+    lancer_dbt("test")
     declencher_catalogue()
 
 
@@ -136,6 +144,13 @@ def pipeline_rgpd(appliquer: bool = True) -> dict[str, int]:
     )
     nombres = {action: len(identifiants) for action, identifiants in tri.items()}
     get_run_logger().info(f"Comptes désactivés : {nombres['a_desactiver']}, supprimés : {nombres['a_supprimer']}")
+    if appliquer:
+        # Indicateur O8 : ce qui reste à trier après le tri (0 attendu), et non ce qui a été trié.
+        restants = trier_comptes(
+            inactivite=timedelta(days=regle["desactivation_apres_inactivite_jours"]),
+            delai_suppression=timedelta(days=regle["suppression_apres_desactivation_jours"]),
+        )["a_desactiver"]
+        signaler_comptes_inactifs(len(restants))
     return nombres
 
 

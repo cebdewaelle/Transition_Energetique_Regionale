@@ -1634,3 +1634,154 @@ conformité avec le RGPD : registre des traitements, procédure de tri, droit à
 **Prochaine étape** : la rédaction des livrables E4, E5 et E7, puis la mise à jour du portable.
 
 ------------------------------------------------------------------------------
+## 2026-12-01 (documentation)
+
+**Objectif du jour** : réunir dans le dépôt toute la documentation que demandent les rapports
+(installation, architecture, modèles, requêtes, agrégation), avant leur rédaction.
+
+**Fait** :
+- **Procédure d'installation** (`docs/installation.md`) : de la machine neuve à la vérification
+  finale, en 12 étapes, avec une vérification à la fin de chacune, le tableau des services et de
+  leurs adresses, et un dépannage des causes connues.
+- **Générateur de `.env`** (`docker/generer-env.py`) : il remplace chaque mot de passe, secret et
+  clé de `.env.example` par une valeur aléatoire, laisse vides les 7 valeurs produites par
+  l'installation, n'affiche rien et refuse d'écraser un `.env` existant.
+- **Architecture** (`docs/architecture.md`) : schéma des flux, sources analysées selon le volume,
+  la vitesse et la variété, zones du lac et de l'entrepôt, nommage, partitionnement, choix
+  techniques et alternatives écartées.
+- **Modèles** (`docs/modeles.md`) : MCD, MLD et MPD de la base de référence (MERISE), et modèle
+  en constellation de l'entrepôt, justifié.
+- **Requêtes** (`docs/requetes.md`) : requêtes d'extraction de PostgreSQL, du lac et des
+  datamarts, avec leurs choix et leurs optimisations. Mesure de l'élagage des partitions Iceberg :
+  filtrée sur un mois, une requête n'ouvre qu'un fichier Parquet sur 165.
+- **Agrégation** (`docs/agregation.md`) : dépendances, commandes, enchaînement des modèles dbt,
+  règles de nettoyage et d'homogénéisation, contrôles de qualité et volumes.
+- **README** : section des scripts (dépendances, commandes, sources et destinations) et index de
+  la documentation.
+- **Accessibilité** : un sommaire et des titres hiérarchisés dans chaque document, et une
+  description en texte sous chaque schéma.
+- **Tests** : 368 tests Python. Les tests ajoutés vérifient le générateur de `.env` (aucun secret
+  oublié, aucun écrasement), que chaque lien relatif et chaque ancre de la documentation mènent
+  quelque part, et que les coordonnées arrivent en flottants dans le lac.
+
+**Décisions prises** :
+- **Schémas en Mermaid**, dans les documents eux-mêmes : GitHub les affiche, ils sont versionnés
+  avec le texte, et ils s'exportent en image pour les rapports.
+- **Une seule procédure d'installation pour tous les usages** : la base de données et l'API (E4),
+  l'entrepôt (E5) et le lac (E7) s'installent ensemble, dans le même ordre.
+- **Coordonnées des départements en `numeric(9,6)`**, au lieu de `double precision` : une valeur
+  exacte, dont la précision (6 décimales, environ 11 cm) est déclarée dans le schéma. Pas de type
+  géographique (PostGIS) : la base ne fait aucun calcul spatial. L'extraction vers le lac les
+  convertit en flottants, que le schéma Bronze et la météo attendent.
+- **Tables de faits renommées en `fact_*`** (`fact_energie_horaire`, `fact_energie_journaliere`,
+  `fact_parc_installe`), au lieu de `fait_*` : le vocabulaire de Kimball, cohérent avec `dim_*`. Les
+  tables ont été renommées dans ClickHouse avant le `dbt build`, ce qui préserve l'historique
+  incrémental du parc installé (2 versions du registre). Le catalogue a marqué les anciennes tables
+  comme supprimées, et repris les nouvelles avec leurs métadonnées et leur lignage.
+
+**Difficultés rencontrées** :
+- **Quatre services écoutaient sur toutes les interfaces réseau** (ClickHouse, Polaris, RustFS et
+  Prefect, sur `0.0.0.0`), alors que tout le reste était lié à la machine locale. Ils sont
+  maintenant liés à `127.0.0.1`, et les tests comme les matrices d'accès restent conformes.
+- **Un commentaire de la base de référence était faux** : la longitude d'un département y était
+  décrite comme pondérée par la population des communes, alors que le calcul est une moyenne
+  simple de leurs centres. Le commentaire est corrigé.
+
+**Limites** :
+- **Les schémas MERISE restent à dessiner** dans un outil au formalisme MERISE : la
+  documentation les décrit en tableaux et en notation textuelle.
+
+**Prochaine étape** : la rédaction du rapport E4.
+
+------------------------------------------------------------------------------
+## 2026-12-01 (tableaux de bord des indicateurs)
+
+**Objectif du jour** : présenter le projet par ses indicateurs : ceux que publie l'observatoire, et
+ceux qui mesurent les objectifs du projet.
+
+**Fait** :
+- **Tableau « Indicateurs de l'observatoire »** (11 panneaux, par région et par période) :
+  - taux de couverture renouvelable, mois par mois, et part de chaque filière (B1) ;
+  - classement annuel des régions ;
+  - consommation et DJU jour par jour, et consommation selon le type de jour (B2) ;
+  - puissance installée par filière et par région (B3) ;
+  - heures suspectes de la source.
+- **Tableau « Pilotage du projet »** : les objectifs O1 à O8, mesurés par les traitements eux-mêmes
+  quand c'est possible.
+
+  | Objectif | Mesure | Valeur au 1er décembre |
+  |---|---|---|
+  | O2 écarts avec RTE au-delà de 0,1 point | test de réconciliation, à chaque `dbt test` | 0 |
+  | O3 tests réussis | `run_results.json`, à chaque `dbt test` | 100 % (173 réussis, 2 avertissements connus) |
+  | O4 retard du temps réel | consommateur, à chaque lot | 45 minutes |
+  | O7 tables Bronze documentées | catalogue, à chaque passage | 9 sur 9 |
+  | O8 comptes inactifs encore actifs | tri RGPD, chaque mois | 0 |
+
+  O1 (temps de préparation) et O5 (demandes par e-mail) ne se mesurent pas automatiquement : leur
+  cible est affichée, et O6 (délai d'alerte) reprend la mesure faite avec la supervision.
+- **Grafana lit les datamarts avec le compte `clickhouseGrafana`** (rôle `analyste`), par le plugin
+  ClickHouse. La source de données et les tableaux sont provisionnés, donc versionnés.
+- **Un compte de démonstration en lecture seule** (`analyste.demo`, rôle Viewer), créé au démarrage
+  par l'API de Grafana.
+- **Nouveau datamart `mart_parc_installe`** (besoin B3), avec ses tests, dont une réconciliation avec
+  le fait : `fact_parc_installe` n'était lisible que par dbt.
+- **Tests** : 395 tests Python (27 ajoutés) et 175 tests dbt (7 de plus) ; 16 cas dans la matrice
+  des accès de ClickHouse (4 de plus).
+
+**Décisions prises** :
+- **Grafana plutôt que Metabase** : déjà installé pour la supervision, il couvre les deux tableaux
+  sans service de plus. Metabase reste prévu en version 2, pour l'exploration libre par les
+  analystes.
+- **Les indicateurs du projet sont envoyés par les traitements**, au moment où ils se produisent,
+  plutôt que lus par Grafana dans Silver ou dans le catalogue : Grafana n'a besoin d'aucun droit de
+  plus que ceux d'un analyste.
+
+**Difficultés rencontrées** :
+- **Les résultats des tests dbt étaient perdus après chaque chargement** : le flow météo lançait
+  `dbt test` puis `dbt docs generate`, qui réécrit `run_results.json`. L'ordre est maintenant `run`,
+  `docs generate`, puis `test`, dans le flow comme dans la procédure d'installation.
+- **Une fois ces résultats conservés, le connecteur dbt du catalogue échouait** : il ne retrouve pas
+  les 28 tests rattachés aux tables Bronze (le même défaut des noms qui contiennent un point), et
+  passe sous son seuil de 90 % de réussite. Ces 28 résultats sont retirés de la copie qui lui est
+  transmise, et les 147 autres sont enregistrés.
+- **Les tests unitaires envoyaient des mesures au vrai Pushgateway** dès qu'ils exerçaient un
+  traitement réel : une fixture commune les retient désormais en mémoire.
+
+**Limites** :
+- **Prometheus garde 15 jours** : le tableau du projet montre l'état des indicateurs et leur
+  évolution sur deux semaines, pas un historique long.
+- **Les résultats des tests rattachés aux tables Bronze n'apparaissent pas dans le catalogue** : ils
+  restent visibles dans dbt et dans le tableau du projet.
+
+**Prochaine étape** : la rédaction du rapport E4.
+
+------------------------------------------------------------------------------
+## 2026-12-02 (gouvernance des accès)
+
+**Objectif du jour** : réunir dans un seul document les groupes d'accès, leurs droits et les
+procédures pour les faire évoluer, jusque-là dispersés dans les scripts de chaque outil.
+
+**Fait** :
+- **`docs/acces.md`** :
+  - les principes (droits donnés aux rôles, moindre privilège, secrets hors du dépôt) ;
+  - les cinq groupes (administration, ingénierie des données, analyse, partenaires, applications),
+    avec leurs besoins, ce qu'ils obtiennent et ce qui leur est refusé ;
+  - les droits outil par outil : Polaris, RustFS, ClickHouse, PostgreSQL, API, OpenMetadata,
+    Grafana, et les services sans authentification ;
+  - les comptes individuels, et la protection de la seule donnée personnelle ;
+  - les procédures : ajouter un analyste ou un partenaire, retirer un accès, modifier les droits
+    d'un groupe, ajouter une application, renouveler un secret, revue annuelle ;
+  - les contrôles et les limites connues.
+- **Un test garde le document à jour** : chaque rôle, compte, groupe ou équipe créé par les scripts
+  de droits (28 aujourd'hui) doit y figurer.
+
+**Décisions prises** :
+- **Les scripts font foi, le document les décrit** : toute modification de droits passe par le
+  script de l'outil, rejoué, puis par un cas ajouté à la matrice d'accès.
+
+**Limites** :
+- **Pas d'annuaire commun** : les comptes nominatifs sont créés et retirés dans chaque outil.
+
+**Prochaine étape** : la rédaction du rapport E4.
+
+------------------------------------------------------------------------------

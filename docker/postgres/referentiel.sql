@@ -17,10 +17,16 @@ CREATE TABLE IF NOT EXISTS departement (
     code_departement varchar(3)       PRIMARY KEY,
     nom              text             NOT NULL,
     population       integer          NOT NULL CHECK (population > 0),
-    longitude        double precision NOT NULL CHECK (longitude BETWEEN -6 AND 10),
-    latitude         double precision NOT NULL CHECK (latitude BETWEEN 41 AND 52),
+    longitude        numeric(9,6)     NOT NULL CHECK (longitude BETWEEN -6 AND 10),
+    latitude         numeric(9,6)     NOT NULL CHECK (latitude BETWEEN 41 AND 52),
     code_region      varchar(2)       NOT NULL REFERENCES region (code_region)
 );
+
+-- Coordonnées en WGS 84 (celles de l'API Géo et d'Open-Meteo) : 6 décimales, soit environ 11 cm,
+-- et une valeur exacte, sans décimales parasites. Les deux lignes suivantes convertissent une
+-- base créée avant ce choix (en double precision) ; elles ne changent rien sinon.
+ALTER TABLE departement ALTER COLUMN longitude TYPE numeric(9,6);
+ALTER TABLE departement ALTER COLUMN latitude TYPE numeric(9,6);
 
 -- Accélère les jointures département → région.
 CREATE INDEX IF NOT EXISTS departement_code_region_idx ON departement (code_region);
@@ -44,5 +50,5 @@ COMMENT ON TABLE region IS 'Régions métropolitaines couvertes par éCO2mix (Co
 COMMENT ON TABLE departement IS 'Départements métropolitains, avec le centre et la population calculés à partir des communes.';
 COMMENT ON TABLE variable_meteo IS 'Variables météo relevées, et critère de pondération de leur moyenne régionale.';
 COMMENT ON TABLE filiere IS 'Filières de production et de stockage du registre national des installations.';
-COMMENT ON COLUMN departement.longitude IS 'Longitude du centre du département (pondéré par la population des communes).';
+COMMENT ON COLUMN departement.longitude IS 'Longitude du centre du département : moyenne des centres de ses communes.';
 COMMENT ON COLUMN filiere.code_variable IS 'Variable météo qui explique la production de la filière, vide si aucune.';

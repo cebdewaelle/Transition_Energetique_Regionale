@@ -20,8 +20,8 @@ services:
   rustfs:
     image: rustfs/rustfs:1.0.0
     ports:
-      - "9000:9000" # S3 API port
-      - "9001:9001" # Console port
+      - "127.0.0.1:9000:9000" # S3 API port
+      - "127.0.0.1:9001:9001" # Console port
     environment:
       RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY}
       RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY}
@@ -93,7 +93,7 @@ services:
     image: apache/polaris:1.8.0
     ports:
       # API port
-      - "8181:8181"
+      - "127.0.0.1:8181:8181"
     depends_on:
       rustfs:
         condition: service_healthy
@@ -204,7 +204,7 @@ services:
     image: clickhouse/clickhouse-server:26.8.36.3
     ports:
       # Interface HTTP (le port natif 9000 reste interne : RustFS l'utilise déjà sur l'hôte)
-      - "8123:8123"
+      - "127.0.0.1:8123:8123"
     environment:
       CLICKHOUSE_USER: ${CLICKHOUSE_USER}
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD}
@@ -217,6 +217,8 @@ services:
       CLICKHOUSE_CEB_PASSWORD: ${CLICKHOUSE_CEB_PASSWORD}
       CLICKHOUSE_OPENMETADATA_USER: ${CLICKHOUSE_OPENMETADATA_USER}
       CLICKHOUSE_OPENMETADATA_PASSWORD: ${CLICKHOUSE_OPENMETADATA_PASSWORD}
+      CLICKHOUSE_GRAFANA_USER: ${CLICKHOUSE_GRAFANA_USER}
+      CLICKHOUSE_GRAFANA_PASSWORD: ${CLICKHOUSE_GRAFANA_PASSWORD}
       CATALOG_NAME: ${CATALOG_NAME}
       BUCKET_NAME: ${BUCKET_NAME}
       # Lecture seule des sources : principal Polaris et utilisateur RustFS dédiés.
@@ -349,6 +351,17 @@ services:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
       GF_USERS_ALLOW_SIGN_UP: "false"
       GF_AUTH_ANONYMOUS_ENABLED: "false"
+      # Plugin de la source ClickHouse, version figée, installé avant le démarrage.
+      GF_PLUGINS_PREINSTALL_SYNC: grafana-clickhouse-datasource@4.23.5
+      # Lus par le provisionnement de la source ClickHouse.
+      CLICKHOUSE_GRAFANA_USER: ${CLICKHOUSE_GRAFANA_USER}
+      CLICKHOUSE_GRAFANA_PASSWORD: ${CLICKHOUSE_GRAFANA_PASSWORD}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
     volumes:
       - ./docker/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./docker/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
@@ -356,11 +369,26 @@ services:
     ports:
       - "127.0.0.1:3000:3000"
 
+  # Comptes de Grafana qui ne se provisionnent pas par fichier : le compte de démonstration.
+  grafana-setup:
+    image: alpine/curl:8.22.0
+    depends_on:
+      grafana:
+        condition: service_healthy
+    environment:
+      GRAFANA_ADMIN_USER: ${GRAFANA_ADMIN_USER}
+      GRAFANA_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
+      GRAFANA_DEMO_ANALYSTE: ${GRAFANA_DEMO_ANALYSTE}
+      GRAFANA_DEMO_ANALYSTE_PASSWORD: ${GRAFANA_DEMO_ANALYSTE_PASSWORD}
+    volumes:
+      - ./docker/monitoring/grafana/creer-comptes.sh:/creer-comptes.sh:ro
+    entrypoint: ["/bin/sh", "/creer-comptes.sh"]
+
   prefect-server:
     image: prefecthq/prefect:3.9.1-python3.12
     command: prefect server start --host 0.0.0.0
     ports:
-      - "4200:4200"
+      - "127.0.0.1:4200:4200"
     volumes:
       - prefect-data:/root/.prefect
     healthcheck:

@@ -8,8 +8,8 @@ with silver as (
 
 gold as (
     select code_filiere, sum(puissance_mw) as puissance_mw, sum(nb_lignes_registre) as nb_lignes
-    from {{ ref('fait_parc_installe') }}
-    where date_extraction = (select max(date_extraction) from {{ ref('fait_parc_installe') }})
+    from {{ ref('fact_parc_installe') }}
+    where date_extraction = (select max(date_extraction) from {{ ref('fact_parc_installe') }})
     group by code_filiere
 )
 

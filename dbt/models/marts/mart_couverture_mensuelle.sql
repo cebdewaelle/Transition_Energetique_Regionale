@@ -13,6 +13,6 @@ select
     100 * sum(f.bioenergies_mw) / sum(f.consommation_mw) as part_bioenergies,
     count() as nb_heures,
     countIf(f.est_suspecte) as nb_heures_suspectes
-from {{ ref('fait_energie_horaire') }} as f
+from {{ ref('fact_energie_horaire') }} as f
 inner join {{ ref('dim_region') }} as r on r.code_region = f.code_region
 group by f.code_region, r.nom_region, mois

@@ -14,7 +14,8 @@ source:
         dbtConfigType: local
         dbtManifestFilePath: ${DOSSIER_DBT}/target/manifest.json
         dbtCatalogFilePath: ${DOSSIER_DBT}/target/catalog.json
-        dbtRunResultsFilePath: ${DOSSIER_DBT}/target/run_results.json
+        # Copie filtrée de dbt/target/run_results.json : voir resultats_rattachables (documentation.py).
+        dbtRunResultsFilePath: ${RESULTATS_DBT}
 sink:
   type: metadata-rest
   config: {}

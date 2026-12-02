@@ -1,0 +1,45 @@
+CREATE TABLE REGION(
+   code_region VARCHAR(2) ,
+   nom_region TEXT NOT NULL,
+   PRIMARY KEY(code_region),
+   UNIQUE(nom_region)
+);
+
+CREATE TABLE DEPARTEMENT(
+   code_departement VARCHAR(3) ,
+   nom TEXT NOT NULL,
+   population INTEGER NOT NULL,
+   longitude NUMERIC(9,6)   NOT NULL,
+   latitude NUMERIC(9,6)   NOT NULL,
+   code_region VARCHAR(2)  NOT NULL,
+   PRIMARY KEY(code_departement),
+   FOREIGN KEY(code_region) REFERENCES REGION(code_region)
+);
+
+CREATE TABLE VARIABLE_METEO(
+   code_variable TEXT,
+   libelle TEXT NOT NULL,
+   unite TEXT NOT NULL,
+   critere_ponderation TEXT NOT NULL,
+   PRIMARY KEY(code_variable)
+);
+
+CREATE TABLE UTILISATEUR(
+   identifiant VARCHAR(64) ,
+   hash_mot_de_passe TEXT NOT NULL,
+   profil TEXT NOT NULL,
+   actif BOOLEAN NOT NULL,
+   cree_le TIMESTAMPTZ NOT NULL,
+   desactive_le TIMESTAMPTZ,
+   derniere_connexion TIMESTAMPTZ,
+   PRIMARY KEY(identifiant)
+);
+
+CREATE TABLE FILIERE(
+   code_filiere VARCHAR(5) ,
+   libelle TEXT NOT NULL,
+   est_renouvelable BOOLEAN NOT NULL,
+   code_variable TEXT,
+   PRIMARY KEY(code_filiere),
+   FOREIGN KEY(code_variable) REFERENCES VARIABLE_METEO(code_variable)
+);

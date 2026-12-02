@@ -1,0 +1,65 @@
+erDiagram
+    dim_region ||--o{ fact_energie_horaire : code_region
+    dim_region ||--o{ fact_energie_journaliere : code_region
+    dim_region ||--o{ fact_parc_installe : code_region
+    dim_date ||--o{ fact_energie_horaire : date_jour
+    dim_date ||--o{ fact_energie_journaliere : date_jour
+    dim_filiere ||--o{ fact_parc_installe : code_filiere
+
+    dim_region {
+        String code_region PK
+        String nom_region
+        Int64 population
+        UInt64 nb_departements
+    }
+    dim_date {
+        Date date_jour PK
+        UInt16 annee
+        UInt8 trimestre
+        UInt8 mois
+        UInt8 jour_semaine
+        UInt8 est_weekend
+        String saison
+        UInt8 est_periode_chauffe
+        UInt8 est_ferie
+        UInt8 est_ferie_alsace_moselle
+        String nom_ferie
+        String type_jour
+    }
+    dim_filiere {
+        String code_filiere PK
+        String libelle
+        Bool est_renouvelable
+        String code_variable
+        String critere_ponderation
+    }
+    fact_energie_horaire {
+        String code_region FK
+        DateTime horodatage
+        Date date_jour FK
+        UInt8 heure_locale
+        Float64 consommation_mw
+        Float64 production_enr_mw
+        Float64 taux_couverture_enr
+        UInt8 est_suspecte
+        Float64 temperature_2m
+        Float64 wind_speed_100m
+        Float64 shortwave_radiation
+    }
+    fact_energie_journaliere {
+        String code_region FK
+        Date date_jour FK
+        Float64 consommation_mwh
+        Float64 production_enr_mwh
+        Float64 taux_couverture_enr
+        Float64 dju
+        Float64 temperature_min
+        Float64 temperature_max
+    }
+    fact_parc_installe {
+        String code_region FK
+        String code_filiere FK
+        Date32 date_extraction
+        Float64 puissance_mw
+        Int64 nb_installations
+    }

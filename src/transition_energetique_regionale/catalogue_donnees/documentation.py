@@ -153,3 +153,27 @@ def durees_conservation(cycle: dict) -> list[dict]:
         "ou immédiatement sur demande (droit à l'effacement)."
     )}})
     return entites
+
+
+def resultats_rattachables(manifeste: dict, resultats: dict) -> tuple[dict, int]:
+    """Retire des résultats dbt ceux des tests rattachés à une table Bronze (nom avec un point).
+
+    Le connecteur dbt 2.1.1 construit le nom complet de ces tests sans guillemets autour du nom de
+    la table : il ne les retrouve pas, et chacun compte comme une erreur. Au-delà de 10 % d'erreurs,
+    le passage du connecteur échoue. Les autres résultats sont transmis tels quels.
+
+    Un test est rattaché à la table qu'il vérifie (attached_node), ou, pour un test SQL écrit à la
+    main, à sa première dépendance : c'est la règle du connecteur.
+
+    Returns:
+        tuple: Les résultats filtrés, et le nombre de résultats retirés.
+    """
+    pointees = {uid for uid, source in manifeste["sources"].items() if "." in source["identifier"]}
+
+    def rattachement(test: dict) -> str | None:
+        return test.get("attached_node") or (test["depends_on"]["nodes"] or [None])[0]
+
+    exclus = {uid for uid, noeud in manifeste["nodes"].items()
+              if noeud["resource_type"] == "test" and rattachement(noeud) in pointees}
+    gardes = [r for r in resultats["results"] if r["unique_id"] not in exclus]
+    return resultats | {"results": gardes}, len(resultats["results"]) - len(gardes)

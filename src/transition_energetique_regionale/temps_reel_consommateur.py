@@ -11,6 +11,7 @@ from pyiceberg.table import Table
 from pyiceberg.transforms import DayTransform
 
 from transition_energetique_regionale.catalogue import charger_catalogue, verifier_namespace
+from transition_energetique_regionale.indicateurs import signaler_lot_temps_reel
 from transition_energetique_regionale.temps_reel import (
     CHAMPS_DECIMAUX,
     CHAMPS_ENTIERS,
@@ -93,6 +94,8 @@ def ecrire_et_valider(consommateur: Consumer, lot: list[dict]) -> None:
     ouvrir_table().append(pa.Table.from_pylist(lot, schema=SCHEMA))
     consommateur.commit(asynchronous=False)
     journal.info("%s lignes écrites dans %s", len(lot), TABLE_BRONZE)
+    # Indicateur O4 : la fraîcheur des données temps réel dans le lac.
+    signaler_lot_temps_reel(max(ligne["date_heure"] for ligne in lot), datetime.now(timezone.utc))
 
 
 def consommer(
