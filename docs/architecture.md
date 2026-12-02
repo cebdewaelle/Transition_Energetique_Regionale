@@ -13,6 +13,7 @@ Docker, avec des outils libres et gratuits.
 4. [Nommage et partitionnement](#4-nommage-et-partitionnement)
 5. [Les flux](#5-les-flux)
 6. [Les choix techniques](#6-les-choix-techniques)
+7. [Le choix du catalogue de données](#7-le-choix-du-catalogue-de-données)
 
 ## 1. Vue d'ensemble
 
@@ -164,3 +165,31 @@ passent par l'API REST, qui limite les données selon leur profil.
 | Catalogue de données | **OpenMetadata** | Apache Atlas : centré sur Hadoop ; DataHub : plus de composants et de mémoire |
 | Supervision | **Prometheus, Alertmanager, Grafana** | Zabbix : moins adapté aux métriques des conteneurs et des services |
 | Tableaux de bord des indicateurs | **Grafana**, déjà installé pour la supervision, avec le plugin ClickHouse | Metabase : un service de plus, avec sa base ; prévu en version 2 pour l'exploration libre par les analystes |
+
+## 7. Le choix du catalogue de données
+
+Le catalogue doit rendre chaque donnée trouvable et compréhensible (description, propriétaire,
+source, fréquence, sensibilité, lignage), se connecter au lac et à l'entrepôt, et protéger l'accès
+aux données personnelles.
+
+| Critère | **OpenMetadata 2.1** (retenu) | DataHub | Apache Atlas |
+|---|---|---|---|
+| **Fonctionnalités** | recherche, lignage, glossaire, classification, propriétaires, propriétés personnalisées ; profilage et tests de qualité intégrés | recherche, lignage, glossaire, classification ; la qualité passe par des outils externes | lignage et classification ; interface vieillissante |
+| **Connecteurs vers le stockage et la pile** | ClickHouse (et, à travers lui, les tables Iceberg de Polaris), S3 (RustFS), dbt, Kafka (Redpanda), PostgreSQL, Prefect | Iceberg REST en direct (Polaris), ClickHouse, dbt, Kafka, S3 | des « hooks » de l'écosystème Hadoop (Hive, HBase, Kafka) ; rien pour ClickHouse, dbt, Polaris ou Prefect, tout passerait par son API |
+| **Ressources** | 3 conteneurs (serveur, Elasticsearch, PostgreSQL) : **5 Go de mémoire mesurés** ; les connecteurs tournent à la demande | Kafka, registre de schémas, Elasticsearch, MySQL, serveur et interface : la pile la plus lourde | HBase, Solr et Kafka, même en mode embarqué |
+| **Droits d'accès** | rôles et politiques en open source, **conditionnés par les tags** (refuser le contenu d'une table marquée `Personnelle`) ; équipes | rôles et politiques en open source | délégués à Apache Ranger, un composant de plus |
+| **Exploitabilité** | configuration versionnée (organisation, connecteurs en YAML) ; mise en place scriptée ; connecteurs lancés par Prefect, sans l'Airflow fourni | ingestion en recettes YAML ; exploitation de Kafka en plus | centré sur Hadoop, hors de notre pile |
+
+**Choix : OpenMetadata.** Il couvre toute la pile avec le moins de composants, intègre le profilage
+et la qualité des données, et ses politiques conditionnées par la sensibilité répondent directement
+à la protection des données personnelles. Atlas est écarté : il suppose un écosystème Hadoop absent
+du projet.
+
+**Ce qu'il faut reconnaître** : DataHub est le concurrent sérieux, et il lit les tables Iceberg de
+Polaris directement, alors qu'OpenMetadata n'a plus de connecteur Iceberg (il est absent des versions
+1.13.4, 2.0 et 2.1) et passe par ClickHouse. Le lac reste couvert deux fois : par ClickHouse pour les tables, et par le
+connecteur S3 pour le stockage lui-même. Le surcoût d'exploitation de DataHub (Kafka, registre de
+schémas, deux bases de plus) n'est pas justifié pour une seule machine.
+
+La mise en place et les droits du catalogue sont détaillés dans [acces.md](acces.md) (section 3.6).
+
