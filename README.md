@@ -4,13 +4,15 @@ L'idée est de créer une plateforme qui compare la consommation réelle à la p
 
 **Le défi** : croiser des séries de consommation et de production électriques sur plus de dix ans, au pas de 30 minutes, avec des données météo historiques, à l'échelle des régions métropolitaines françaises.
 
-**Pipeline prévu** :
+**Le pipeline** :
 
-- **Ingestion (Python)** : récupération des données ODRE et Open-Meteo, écrites sous forme de tables Apache Iceberg (via PyIceberg) dans RustFS et référencées dans le catalogue Apache Polaris.
-- **Stockage brut (Bronze)** : tables Iceberg au format Parquet sur RustFS (schema evolution, time travel, chargement incrémental).
-- **Transformation (Silver/Gold)** : dbt s'exécute sur ClickHouse (via dbt-clickhouse). ClickHouse lit les tables Iceberg via le catalogue Polaris, sans import préalable.
-- **Tables finales (Gold)** : tables ClickHouse MergeTree optimisées pour les agrégations analytiques.
-- **Qualité des données** : tests dbt pour détecter les valeurs aberrantes, vérifier la cohérence des unités et la fraîcheur des données.
+- **Collecte (Python)** : cinq types de sources (API REST, fichiers, scraping, base de données, flux temps réel), écrites en tables Apache Iceberg (via PyIceberg) dans RustFS et référencées dans le catalogue Apache Polaris. Le temps réel passe par Redpanda.
+- **Stockage brut (Bronze)** : tables Iceberg au format Parquet sur RustFS (évolution du schéma, time travel, cycle de vie).
+- **Transformation (Silver, Gold)** : dbt s'exécute sur ClickHouse (via dbt-clickhouse). ClickHouse lit les tables Iceberg via le catalogue Polaris, sans import préalable.
+- **Entrepôt (Gold)** : modèle en constellation (3 dimensions, 3 faits), en tables ClickHouse MergeTree, et quatre datamarts, un par besoin d'analyse.
+- **Mise à disposition** : accès SQL des analystes, tableaux de bord Grafana, API REST sécurisée pour les partenaires.
+- **Gouvernance** : catalogue de données (OpenMetadata), droits par rôle, supervision et alertes, cycle de vie et RGPD.
+- **Qualité des données** : tests dbt (valeurs aberrantes, unités, continuité, réconciliation avec les taux publiés par RTE) et tests Python.
 
 La météo apporte quatre dimensions :
 
@@ -34,8 +36,10 @@ Les **bioénergies** (biomasse, biogaz, incinération des déchets), elles, brû
 
 ## Stack (100 % gratuite, 100 % open-source)
 
-- **Orchestration** : Prefect 3 (planification de l'ingestion quotidienne/mensuelle — plus léger et moderne qu'Airflow, interface web intégrée).
-- **Ingestion** : Python (API Open Data Réseaux Énergies - ODRE, et Open-Meteo pour la météo).
+- **Orchestration** : Prefect 3 (collecte, transformations, catalogue, cycle de vie et tri RGPD planifiés — plus léger qu'Airflow, interface web intégrée).
+- **Collecte** : Python (ODRE, Open-Meteo, API Géo, Wikipédia, base de référence).
+- **Base de référence** : PostgreSQL, modélisée selon MERISE (régions, départements, filières, variables météo, comptes de l'API).
+- **API REST** : FastAPI, authentification OAuth2 et jetons JWT, deux profils (partenaire, analyste), documentation OpenAPI.
 - **Stockage (Data Lake)** : RustFS (stockage objet compatible S3) + Apache Iceberg, format de table ouvert pour les données brutes (Bronze).
 - **Catalogue Iceberg** : Apache Polaris, avec ses métadonnées persistées dans PostgreSQL.
 - **Temps réel** : Redpanda (compatible avec l'API Kafka), pour le flux éCO2mix temps réel.
@@ -47,7 +51,7 @@ Les **bioénergies** (biomasse, biogaz, incinération des déchets), elles, brû
 - **Tableaux de bord** : Grafana, avec le plugin ClickHouse : indicateurs de l'observatoire (couverture renouvelable, effet de la météo, parc installé) et pilotage du projet (objectifs mesurés). Metabase, pour l'exploration libre par les analystes, est prévu en version 2.
 - **Conteneurisation** : Docker / Docker Compose pour faire tourner tous les services localement.
 
-**Tests & CI/CD (cible)** : pytest avec des tests unitaires et d'intégration, et un workflow GitHub Actions qui exécute pytest, `dbt run` et `dbt test`. En place aujourd'hui : workflow GitHub Actions lançant pytest, commits conventionnels vérifiés par commitizen.
+**Tests et intégration continue** : environ 400 tests Python (unitaires, et d'intégration sur le stack quand il tourne), 175 tests dbt sur les données, deux matrices d'accès. Le workflow GitHub Actions lance les tests Python à chaque push ; les tests dbt et les matrices demandent le stack, et se lancent sur la machine. Commits conventionnels vérifiés par commitizen.
 
 ## Stratégie de collecte et de modélisation
 
@@ -160,6 +164,7 @@ docker compose exec clickhouse bash /scripts/tester-acces.sh   # droits dans Cli
 | Document | Contenu |
 |---|---|
 | [docs/installation.md](docs/installation.md) | procédure d'installation complète, et vérifications |
+| [docs/sources.md](docs/sources.md) | sources de données, méthode d'alimentation de chacune, qualité, données non retenues |
 | [docs/architecture.md](docs/architecture.md) | schéma d'architecture, sources, zones, nommage, partitionnement, choix techniques |
 | [docs/modeles.md](docs/modeles.md) | modèles MERISE de la base de référence, modèle en constellation de l'entrepôt |
 | [docs/requetes.md](docs/requetes.md) | requêtes d'extraction et leurs optimisations |
@@ -177,11 +182,13 @@ docker compose exec clickhouse bash /scripts/tester-acces.sh   # droits dans Cli
 
 # Les données
 
-Les données se trouvent ici :
+Chaque source est décrite dans [docs/sources.md](docs/sources.md) : format, fréquence, volume, méthode d'alimentation, licence et qualité. Les données se trouvent ici :
 
 - [éCO2mix régional, consolidé et définitif (ODRE)](https://odre.opendatasoft.com/explore/dataset/eco2mix-regional-cons-def/)
 - [éCO2mix régional, temps réel (ODRE)](https://odre.opendatasoft.com/explore/dataset/eco2mix-regional-tr/)
 - [Registre national des installations de production et de stockage d'électricité, dernière version (ODRE)](https://odre.opendatasoft.com/explore/dataset/registre-national-installation-production-stockage-electricite-agrege/)
 - [Open-Meteo, API météo historique (gratuit, sans clé API)](https://open-meteo.com/en/docs/historical-weather-api)
+- [API Géo (régions, départements, communes)](https://geo.api.gouv.fr)
+- [Wikipédia, Fêtes et jours fériés en France](https://fr.wikipedia.org/wiki/F%C3%AAtes_et_jours_f%C3%A9ri%C3%A9s_en_France) (version figée par lien permanent)
 - [Agence ORE](https://portail.agenceore.fr/pages/explore) (consommation par secteur, pour une future version)
 - [Hub'Eau, API hydrométrie](https://hubeau.eaufrance.fr/page/api-hydrometrie) (débits des rivières, pour une future version)
