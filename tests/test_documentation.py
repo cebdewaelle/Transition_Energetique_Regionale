@@ -118,3 +118,30 @@ def test_chaque_source_d_image_est_identique_au_schema_du_document(nom):
     blocs = re.findall(r"```mermaid\n(.*?)```", (RACINE / "docs" / document).read_text(), re.S)
 
     assert (RACINE / "docs" / "screenshots" / f"{nom}.mmd").read_text() == blocs[rang]
+
+
+# --- documentation des accès ---
+
+
+def noms_crees_par_les_scripts_de_droits():
+    """Chaque rôle, compte, groupe ou équipe que les scripts de droits créent."""
+    docker = RACINE / "docker"
+    noms = set(re.findall(r"CREATE ROLE IF NOT EXISTS (\w+)", (docker / "clickhouse" / "create-access.sh").read_text()))
+    exemple = dict(l.split("=", 1) for l in (RACINE / ".env.example").read_text().splitlines() if "=" in l and not l.startswith("#"))
+    noms |= {exemple[v] for v in re.findall(r"CREATE USER IF NOT EXISTS \$(\w+)", (docker / "clickhouse" / "create-access.sh").read_text())}
+    polaris = (docker / "polaris" / "create-access.sh").read_text()
+    noms |= set(re.findall(r'"(?:catalogRole|principalRole)": \{"name": "(\w+)"\}', polaris))
+    noms |= set(re.findall(r'"group\\?": \\?"([\w-]+)', (docker / "rustfs" / "create-access.sh").read_text()))
+    noms |= {exemple[v] for v in re.findall(r"-v \w+_user=\"\$(\w+)\"", (docker / "postgres" / "create-referentiel.sh").read_text())}
+    import yaml
+    organisation = yaml.safe_load((docker / "openmetadata" / "organisation.yml").read_text())
+    noms |= {e["name"] for cle in ("equipes", "roles", "politiques", "utilisateurs") for e in organisation[cle]}
+    return noms
+
+
+def test_chaque_role_et_compte_cree_est_documente():
+    documentation = (RACINE / "docs" / "acces.md").read_text()
+    noms = noms_crees_par_les_scripts_de_droits()
+
+    assert len(noms) > 25
+    assert sorted(n for n in noms if f"`{n}`" not in documentation) == []
