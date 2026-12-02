@@ -1785,3 +1785,34 @@ procédures pour les faire évoluer, jusque-là dispersés dans les scripts de c
 **Prochaine étape** : la rédaction du rapport E4.
 
 ------------------------------------------------------------------------------
+## 2026-12-02 (finalisation de la documentation)
+
+**Objectif du jour** : finir le projet avant la rédaction des rapports, pour que chaque critère
+trouve sa preuve dans le dépôt.
+
+**Fait** :
+- **`docs/sources.md`** :
+  - chaque source en un tableau (type, format, volume, table Bronze, besoins servis) ;
+  - sa **méthode d'alimentation justifiée** : temps réel, micro-batch, batch planifié, à l'arrivée
+    du fichier, ponctuel ;
+  - une fiche par source (accès, licence, grain, script) ;
+  - les problèmes de qualité constatés et leur traitement ;
+  - les données disponibles mais non retenues.
+- **`docs/modeles.md`** : la liste des données nécessaires à chaque besoin d'analyse, jusqu'à la
+  colonne source, et la **justification de l'approche bottom-up**, appuyée sur l'ordre réel de
+  construction de l'entrepôt.
+- **`docs/architecture.md`** : la **comparaison des catalogues de données** (OpenMetadata, DataHub,
+  Apache Atlas) selon les fonctionnalités, les connecteurs, les ressources (5 Go de mémoire
+  mesurés pour OpenMetadata), les droits d'accès et l'exploitabilité.
+- **La feuille de route** retrace les étapes réalisées, datées, et les dépendances réellement
+  utilisées.
+- **Le README** décrit le pipeline réalisé, et non plus prévu, ainsi que les tests et
+  l'intégration continue tels qu'ils existent.
+
+**Décisions prises** :
+- **Le guide utilisateur reste hors du périmètre de la version 1**, avec Metabase. La
+  documentation couvre l'installation, l'architecture, les données et les accès.
+
+**Prochaine étape** : la recette sur une machine neuve, puis la rédaction du rapport E4.
+
+------------------------------------------------------------------------------
