@@ -165,6 +165,7 @@ docker compose exec clickhouse bash /scripts/tester-acces.sh   # droits dans Cli
 | [docs/requetes.md](docs/requetes.md) | requêtes d'extraction et leurs optimisations |
 | [docs/agregation.md](docs/agregation.md) | nettoyage, homogénéisation et agrégation (dbt) |
 | [docs/api/openapi.json](docs/api/openapi.json) | spécification OpenAPI de l'API REST (documentation interactive sur `/docs`) |
+| [docs/acces.md](docs/acces.md) | groupes, droits par outil, comptes individuels, procédures de mise à jour des accès |
 | [docs/rgpd/](docs/rgpd/) | registre des traitements et procédure de tri des données |
 
 
