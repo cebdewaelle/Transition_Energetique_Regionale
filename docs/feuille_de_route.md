@@ -57,11 +57,20 @@ Ajoutées au fil des étapes :
 
 - `pyiceberg` : écriture et lecture des tables Iceberg via le catalogue
   Polaris
-- `requests` : appels aux API Open-Meteo et ODRE
+- `requests` : appels aux API Open-Meteo, ODRE et API Géo
+- `beautifulsoup4` : scraping de Wikipédia
+- `psycopg` : base de référence PostgreSQL
 - `prefect` : orchestration
 - `dbt-core` + `dbt-clickhouse` : transformations Silver et Gold
 - `clickhouse-connect` : client Python ClickHouse, en dehors de dbt
-- `boto3` : accès direct à RustFS, si nécessaire
+- `confluent-kafka` : producteur et consommateur du flux temps réel
+- `fastapi`, `uvicorn`, `pyjwt`, `pwdlib` : API REST
+- `prometheus-client` : mesures envoyées à la supervision
+- `pyyaml` : configurations versionnées (catalogue, cycle de vie)
+
+`boto3` a été écarté : PyIceberg et pyarrow suffisent pour lire et écrire le stockage, avec les
+identifiants fournis par Polaris. Le client d'OpenMetadata, qui l'utilise, tourne dans un
+environnement isolé (uvx).
 
 ## Étapes
 
@@ -96,18 +105,52 @@ Ajoutées au fil des étapes :
    `dbt run` et `dbt test`, avec un déploiement mensuel. Serveur Prefect dans le
    compose, flow exécuté sur la machine.
 
-7. **Autres sources** : éCO2mix régional et registre national des
-   installations (ODRE), sur le même modèle que le flux Open-Meteo
-   (écriture Iceberg, lecture ClickHouse, modèles dbt). C'est à cette
-   étape que la météo est agrégée par région, avec les pondérations
-   décrites dans le README.
+7. ✅ **Autres sources** (2026-11-05) : éCO2mix régional et registre national des
+   installations (ODRE), sur le même modèle que le flux Open-Meteo, puis leurs modèles
+   Silver, et la météo agrégée par région avec les pondérations décrites dans le README
+   (2026-11-06).
 
-8. **Metabase** : premier tableau de bord sur les tables Gold.
+8. ✅ **Entrepôt** (2026-11-30) : couche Gold en constellation (3 dimensions, 3 faits),
+   datamarts des besoins B1 et B2, droits d'accès de dbt et des analystes.
 
-9. **Tests et CI**, en continu à chaque étape : tests unitaires puis
-   d'intégration, enrichissement du workflow GitHub Actions.
+9. ✅ **Base de référence et scraping** (2026-11-30) : base PostgreSQL modélisée avec MERISE,
+   alimentée par l'API Géo et des fichiers CSV, puis copiée dans le lac ; jours fériés extraits
+   de Wikipédia et ajoutés à la dimension des dates.
+
+10. ✅ **API REST** (2026-11-30) : mise à disposition des datamarts, OAuth2 et JWT, deux
+    profils, documentation OpenAPI et collection Postman.
+
+11. ✅ **Droits sur le lac** (2026-11-30) : lecture seule pour ClickHouse, principal d'écriture
+    pour l'ingestion, sans aucun accès d'administration.
+
+12. ✅ **Flux temps réel** (2026-11-30) : éCO2mix temps réel par Redpanda, producteur planifié
+    par Prefect, consommateur en continu, garantie « au moins une fois ».
+
+13. ✅ **Supervision** (2026-11-30) : Prometheus, Alertmanager et Grafana, alertes par e-mail.
+
+14. ✅ **Catalogue de données** (2026-11-30) : OpenMetadata, connecteurs lancés par Prefect,
+    métadonnées dans les fichiers dbt, droits par équipe.
+
+15. ✅ **Cycle de vie et RGPD** (2026-12-01) : maintenance du lac, procédure d'effacement, tri des
+    comptes de l'API, durées des journaux, registre des traitements et procédure de tri.
+
+16. ✅ **Documentation** (2026-12-01) : installation, architecture, modèles, requêtes, agrégation,
+    sources, gouvernance des accès (2026-12-02).
+
+17. ✅ **Tableaux de bord** (2026-12-01) : indicateurs de l'observatoire et pilotage du projet
+    dans Grafana. Ils remplacent le tableau de bord Metabase prévu à l'origine (voir les pistes).
+
+18. ✅ **Tests et CI**, en continu à chaque étape : tests unitaires et d'intégration (pytest),
+    tests des données (dbt), matrices d'accès, workflow GitHub Actions.
+
+19. **Recette** : installation complète sur une machine neuve, en suivant
+    [installation.md](installation.md).
 
 ## Pistes pour une version ultérieure
+
+- Metabase, pour l'exploration libre des datamarts par les analystes.
+- Un guide utilisateur de la plateforme, pour les chargés d'études et les partenaires (hors du
+  périmètre de la version 1, qui documente l'installation, l'architecture et les données).
 
 - DJU calculés aussi avec la méthode COSTIC, pour comparer laquelle suit
   le mieux la consommation.
